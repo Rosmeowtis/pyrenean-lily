@@ -1,0 +1,213 @@
+// 三个窗口共用的按钮、输入框、分隔线。
+import { Tokens } from "tokens.slint";
+import { Glyph, Icons } from "icons.slint";
+
+export component Btn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> small: false;
+    in property <string> glyph;
+    in property <length> glyph-size: 15px;
+    in property <length> font-size: Tokens.text-md;
+    in property <length> fixed-width: 0px;
+    callback clicked();
+
+    height: small ? 26px : 30px;
+    width: fixed-width > 0px ? fixed-width : btn-layout.preferred-width;
+    border-radius: Tokens.radius-sm;
+    background: primary
+        ? (ta.has-hover ? Tokens.primary-hover : Tokens.primary)
+        : (ta.has-hover ? Tokens.surface-2 : Tokens.surface);
+    border-width: primary ? 0px : 1px;
+    border-color: Tokens.line-strong;
+
+    btn-layout := HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        padding-left: primary ? 14px : 12px;
+        padding-right: primary ? 14px : 12px;
+        spacing: glyph == "" ? 0px : 6px;
+        alignment: center;
+
+        if glyph != "" : Glyph {
+            d: glyph;
+            size: glyph-size;
+            ink: primary ? Tokens.primary-ink : Tokens.text;
+        }
+        Text {
+            text: label;
+            color: primary ? Tokens.primary-ink : Tokens.text;
+            font-family: Tokens.font-sans;
+            font-size: root.font-size;
+            font-weight: primary ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component IconBtn inherits Rectangle {
+    in property <string> glyph;
+    in property <length> size: 24px;
+    in property <length> glyph-size: 13px;
+    in property <bool> danger: false;
+    callback clicked();
+
+    width: size;
+    height: size;
+    border-radius: Tokens.radius-xs;
+    background: ta.has-hover
+        ? (danger ? Tokens.danger-soft : Tokens.surface-3)
+        : transparent;
+
+    Glyph {
+        d: root.glyph;
+        size: root.glyph-size;
+        ink: ta.has-hover ? (root.danger ? Tokens.danger : Tokens.text) : Tokens.faint;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 带图标的输入框；占位文字自己画（TextInput 没有 placeholder）。
+export component TextField inherits Rectangle {
+    in property <string> placeholder;
+    in property <string> glyph;
+    in-out property <string> text <=> input.text;
+    in property <bool> mono: false;
+    in property <length> font-size: Tokens.text-md;
+    in property <length> box-height: 34px;
+    in property <bool> clearable: false;
+    in property <bool> bordered: true;
+    out property <bool> focused: input.has-focus;
+    callback edited(string);
+    callback accepted();
+    callback cleared();
+
+    height: box-height;
+    border-radius: Tokens.radius-sm;
+    background: bordered ? Tokens.surface : transparent;
+    border-width: bordered ? 1px : 0px;
+    border-color: input.has-focus ? Tokens.primary : Tokens.line-strong;
+
+    forward-focus: input;
+
+    public function grab-focus() {
+        input.focus();
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        width: 100%;
+        height: 100%;
+        padding-right: 8px;
+        spacing: 8px;
+
+        if glyph != "" : Glyph {
+            d: glyph;
+            size: 15px;
+            ink: Tokens.faint;
+        }
+
+        input := TextInput {
+            horizontal-stretch: 1;
+            font-family: root.mono ? Tokens.font-mono : Tokens.font-sans;
+            font-size: root.mono ? Tokens.text-sm : root.font-size;
+            color: Tokens.text;
+            selection-background-color: Tokens.primary-soft;
+            selection-foreground-color: Tokens.text;
+            vertical-alignment: center;
+            edited => { root.edited(self.text); }
+            accepted => { root.accepted(); }
+        }
+
+        if root.clearable && root.text != "" : IconBtn {
+            glyph: Icons.cross;
+            glyph-size: 12px;
+            clicked => {
+                root.text = "";
+                root.cleared();
+            }
+        }
+    }
+
+    Text {
+        visible: root.text == "";
+        x: glyph == "" ? 10px : 33px;
+        y: 0;
+        height: 100%;
+        text: placeholder;
+        color: Tokens.faint;
+        font-family: Tokens.font-sans;
+        font-size: root.font-size;
+        vertical-alignment: center;
+    }
+}
+
+export component HLine inherits Rectangle {
+    background: Tokens.line;
+    height: 1px;
+    width: 100%;
+}
+
+export component VLine inherits Rectangle {
+    background: Tokens.line;
+    width: 1px;
+    height: 100%;
+}
+
+// 区块标题前的小方块序号
+export component StepBadge inherits Rectangle {
+    in property <int> number;
+    width: 17px;
+    height: 17px;
+    border-radius: Tokens.radius-xs;
+    background: Tokens.primary-soft;
+
+    Text {
+        text: "\{root.number}";
+        color: Tokens.primary;
+        font-family: Tokens.font-mono;
+        font-size: Tokens.text-2xs;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// 场景卡片里的后缀标签、路径上的「容器」标签
+export component Tag inherits Rectangle {
+    in property <string> label;
+    in property <bool> accent: false;
+    in property <color> ink: Tokens.muted;
+    in property <color> stroke: Tokens.line;
+
+    height: 18px;
+    width: tag-layout.preferred-width;
+    border-radius: Tokens.radius-xs;
+    background: accent ? Tokens.accent-soft : Tokens.surface;
+    border-width: accent ? 0px : 1px;
+    border-color: stroke;
+
+    tag-layout := HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        padding-left: 5px;
+        padding-right: 5px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: root.ink;
+            font-family: Tokens.font-mono;
+            font-size: Tokens.text-2xs;
+            vertical-alignment: center;
+        }
+    }
+}

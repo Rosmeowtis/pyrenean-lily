@@ -1,0 +1,98 @@
+// 界面的全部状态与模型：Rust 侧推入数据、挂接回调，.slint 只负责渲染和转发交互。
+export struct Segment {
+    text: string,
+    highlighted: bool,
+}
+
+// 结果列表的行。一级 = 文件（is-file），二级 = 命中行；列表是扁平的，靠 expanded 决定二级是否在场。
+export struct ResultRow {
+    is-file: bool,
+    path: string,
+    dir: string,
+    name: string,
+    line: int,
+    segments: [Segment],
+    count: int,
+    container: string,
+    expanded: bool,
+}
+
+export struct Folder {
+    path: string,
+}
+
+export struct Scene {
+    name: string,
+    exts: [string],
+    builtin: bool,
+    enabled: bool,
+}
+
+export enum Phase {
+    idle,
+    searching,
+    done,
+    failed,
+}
+
+export global App {
+    // ---- Rust 推入的模型 ----
+    in-out property <[ResultRow]> rows;
+    in-out property <[Folder]> folders;
+    in-out property <[Scene]> scenes;
+    in-out property <int> selected-scenes: 0;
+    in-out property <int> ext-count: 0;
+
+    // ---- 一次输入栏 ----
+    in-out property <string> query;
+    in-out property <bool> regex-mode: false;
+
+    // ---- 二次筛选：只过滤已有结果，不重新扫描 ----
+    in-out property <string> filter-text;
+    in-out property <int> visible-files: 0;
+
+    // ---- 状态 ----
+    in-out property <Phase> phase: Phase.idle;
+    in-out property <float> sweep: 0;
+    in-out property <int> file-count: 0;
+    in-out property <int> hit-count: 0;
+    in-out property <string> speed-text;
+    in-out property <string> engine-label;
+    in-out property <string> error-text;
+    /// 单条查询或界面操作的失败信息（显示在状态栏，不改变结果列表）
+    in-out property <string> query-error;
+    in-out property <int> selected-row: -1;
+
+    // ---- 场景编辑层 ----
+    in-out property <bool> scene-sheet-open: false;
+    /// 正在编辑的自定义场景下标；-1 表示新建
+    in-out property <int> editing-scene: -1;
+    in-out property <string> edit-name;
+    in-out property <string> edit-exts;
+
+    out property <bool> filtering: filter-text != "";
+    out property <bool> has-results: phase == Phase.done || phase == Phase.searching;
+
+    // ---- 交互回调（Rust 挂接） ----
+    callback search();
+    callback select-row(int);
+    callback toggle-row(int);
+    callback expand-all();
+    callback collapse-all();
+    callback filter-changed(string);
+    callback add-folder();
+    callback remove-folder(int);
+    callback toggle-scene(int);
+    callback new-scene();
+    callback edit-scene(int);
+    callback delete-scene(int);
+    callback save-scene();
+    callback cancel-scene-edit();
+    callback reset-config();
+    callback open-file(string);
+    callback reveal-file(string);
+    callback copy-path(string);
+    callback retry-engine();
+    callback open-help();
+    callback open-about();
+}

@@ -1,0 +1,365 @@
+// 帮助窗口：搜索语法、文件类型与场景、正则入门、常用示例。左侧导航决定右侧显示哪一节。
+import { ScrollView } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { Glyph, Icons } from "icons.slint";
+
+struct NavItem {
+    title: string,
+    group: string,
+}
+
+component H2 inherits Text {
+    in property <string> label;
+    text: label;
+    color: Tokens.text;
+    font-family: Tokens.font-sans;
+    font-size: Tokens.text-lg;
+    font-weight: 600;
+}
+
+component H3 inherits Text {
+    in property <string> label;
+    text: label;
+    color: Tokens.text;
+    font-family: Tokens.font-sans;
+    font-size: Tokens.text-md;
+    font-weight: 600;
+}
+
+component Para inherits Text {
+    in property <string> label;
+    text: label;
+    color: Tokens.muted;
+    font-family: Tokens.font-sans;
+    font-size: Tokens.text-md;
+    wrap: word-wrap;
+    horizontal-stretch: 1;
+}
+
+component Step inherits HorizontalLayout {
+    in property <int> number;
+    in property <string> label;
+    spacing: 10px;
+    alignment: start;
+
+    Rectangle {
+        width: 20px;
+        height: 20px;
+        border-radius: 999px;
+        background: Tokens.primary-soft;
+        num-text := Text {
+            text: "\{root.number}";
+            color: Tokens.primary;
+            font-family: Tokens.font-mono;
+            font-size: Tokens.text-2xs;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    Text {
+        text: root.label;
+        color: Tokens.muted;
+        font-family: Tokens.font-sans;
+        font-size: Tokens.text-md;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+    }
+}
+
+component Bullet inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    alignment: start;
+    Text {
+        text: "·";
+        color: Tokens.muted;
+        font-family: Tokens.font-sans;
+        font-size: Tokens.text-md;
+    }
+    Text {
+        text: root.label;
+        color: Tokens.muted;
+        font-family: Tokens.font-sans;
+        font-size: Tokens.text-md;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+    }
+}
+
+// 「写法 — 含义」两栏
+component DefRow inherits HorizontalLayout {
+    in property <string> term;
+    in property <string> body;
+    spacing: 12px;
+    alignment: start;
+    Text {
+        width: 130px;
+        text: root.term;
+        color: Tokens.primary;
+        font-family: Tokens.font-mono;
+        font-size: Tokens.text-sm;
+    }
+    Text {
+        text: root.body;
+        color: Tokens.muted;
+        font-family: Tokens.font-sans;
+        font-size: Tokens.text-md;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+    }
+}
+
+component SectionStart inherits VerticalLayout {
+    spacing: 10px;
+    alignment: start;
+    H2 { label: "快速上手"; }
+    Step { number: 1; label: "在左侧「目标文件夹」里添加要搜索的目录。只有这些目录（含子目录）里的文件会被打开。"; }
+    Step { number: 2; label: "在左侧「候选文件类型」勾选场景 —— Office、编程、或自己建的场景，勾多个时按后缀合并去重。"; }
+    Step { number: 3; label: "在顶部输入框输入关键词，按 Enter 或点「搜索」。结果按文件分组，单击高亮命中行，双击用默认程序打开文件，右键还有「在资源管理器中显示」「复制路径」。"; }
+    Para { label: "刚打开还没有结果时，右侧是空态提示；搜索过程中状态栏左侧的进度条会跑动，右侧显示引擎版本。"; }
+}
+
+component SectionSyntax inherits VerticalLayout {
+    spacing: 10px;
+    alignment: start;
+    H2 { label: "搜索语法"; }
+    H3 { label: "两种匹配模式"; }
+    DefRow { term: "普通"; body: "按字面量匹配，特殊字符不用转义。默认就是这个模式。例如 2026-Q3 报告"; }
+    DefRow { term: "正则"; body: "按 Rust regex 语法匹配（与 ripgrep 同源）。例如 \\d{4}-Q[1-4]"; }
+    Para { label: "模式用输入框右侧的「普通 / 正则」切换，切换不会清空已输入的内容。正则写错时不会执行，错误信息显示在状态栏右侧。"; }
+    H3 { label: "二次筛选"; }
+    Para { label: "结果上方的筛选框只在已经搜出来的结果里按文件名再过滤一遍，不会重新扫描磁盘。清空后结果全部回来。"; }
+    H3 { label: "容器内部的命中"; }
+    Para { label: "rgx 能读进压缩包、PDF、Office、邮件、数据库。命中在容器内部时，结果里的文件路径后面带「容器」标签，行号是该成员内部的序号 —— 双击仍然会用默认程序打开外层文件。"; }
+    H3 { label: "范围与性能"; }
+    Bullet { label: "扫描的目录范围 = 已添加的文件夹及其全部子文件夹。"; }
+    Bullet { label: "文件类型范围 = 已勾选场景的后缀并集，不在里面的文件直接跳过，这是它比全盘通配快的原因。"; }
+    Bullet { label: "状态栏右侧显示引擎版本；引擎异常时那里会变成红色的报错原文。"; }
+}
+
+component SectionTypes inherits VerticalLayout {
+    spacing: 10px;
+    alignment: start;
+    H2 { label: "文件类型与场景"; }
+    Para { label: "候选文件类型按场景分类，场景可以多选，选中后把各自的后缀取并集、去掉重复项。"; }
+    DefRow { term: "Office 场景"; body: "doc docx xls xlsx ppt pptx pdf（内置，不可改）"; }
+    DefRow { term: "编程场景"; body: "rs py ts js go java md markdown log（内置，不可改）"; }
+    DefRow { term: "自定义场景"; body: "自己填写的后缀清单，可以建多个，能改能删"; }
+    H3 { label: "新建和编辑自定义场景"; }
+    Para { label: "点「添加自定义场景」弹出场景编辑框，填两件事：场景名称、筛选条件（后缀用逗号或空格分隔）。保存后它出现在左侧的自定义场景里；点场景名右边的铅笔可以再改，垃圾桶可以删。"; }
+    Rectangle {
+        border-radius: Tokens.radius-sm;
+        background: Tokens.accent-soft;
+        HorizontalLayout {
+            padding: 10px;
+            spacing: 10px;
+            alignment: start;
+            Glyph { d: Icons.warn; size: 15px; ink: Tokens.accent-ink; weight: 1.8px; }
+            Text {
+                text: "重复的后缀只算一次：同时勾了 Office 和一个包含 docx 的自定义场景，去重后 docx 仍然只出现一次。";
+                color: Tokens.accent-ink;
+                font-family: Tokens.font-sans;
+                font-size: Tokens.text-md;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+        }
+    }
+}
+
+component SectionRegex inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    H2 { label: "正则入门"; }
+    Para { label: "切到「正则」模式后，下面这些字符就有了特殊含义。想匹配它们本身，前面加一个反斜杠：\\. 匹配真正的点。"; }
+    DefRow { term: "."; body: "任意一个字符（a.c 匹配 abc）"; }
+    DefRow { term: "\\d"; body: "一个数字，等价于 [0-9]（\\d{4} 匹配 2026）"; }
+    DefRow { term: "\\w"; body: "字母、数字、下划线"; }
+    DefRow { term: "\\s"; body: "一个空白（空格、制表符）"; }
+    DefRow { term: "[abc]"; body: "方括号里任意一个字符"; }
+    DefRow { term: "[^abc]"; body: "不在方括号里的任意字符"; }
+    DefRow { term: "*"; body: "前面的东西出现 0 次或多次"; }
+    DefRow { term: "+"; body: "前面的东西出现 1 次或多次"; }
+    DefRow { term: "?"; body: "前面的东西出现 0 次或 1 次"; }
+    DefRow { term: "{2,4}"; body: "前面的东西出现 2 到 4 次"; }
+    DefRow { term: "^"; body: "一行的开头"; }
+    DefRow { term: "$"; body: "一行的结尾"; }
+    DefRow { term: "( )"; body: "分组，可以整体加量词"; }
+    DefRow { term: "|"; body: "或：两边任意一个（TODO|FIXME）"; }
+    DefRow { term: "\\b"; body: "词边界，避免命中半个单词"; }
+    H3 { label: "三条好用的经验"; }
+    Bullet { label: "先宽后窄：先用普通模式搜关键词确认找得到，再换成正则收紧。"; }
+    Bullet { label: "量词别贪婪过头：.* 会一路吃到行尾；需要中间停下来时用 .*?。"; }
+    Bullet { label: "包上词边界：搜 adapter 会把 adapters、adapter_chain 一起捞出来，只要整词就写 \\badapter\\b。"; }
+}
+
+component SectionExamples inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    H2 { label: "常用示例"; }
+    Para { label: "直接复制到输入框，切到正则模式即可用。"; }
+    DefRow { term: "[\\w.+-]+@[\\w-]+\\.[\\w.]+"; body: "邮箱地址"; }
+    DefRow { term: "\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])"; body: "日期（年-月-日）"; }
+    DefRow { term: "\\b(TODO|FIXME|HACK)\\b"; body: "待办标记"; }
+    DefRow { term: "^\\s*$"; body: "空白行"; }
+    DefRow { term: "[\\x{4e00}-\\x{9fa5}]+"; body: "中文字符"; }
+    DefRow { term: "HT-\\d{4}-[A-Z]{2}\\d{3}"; body: "合同编号"; }
+    DefRow { term: "\\d+(\\.\\d+)?\\s*万元"; body: "金额（万元）"; }
+    Para { label: "正则写错时不会执行，错误信息会显示在状态栏右侧。"; }
+}
+
+export component HelpWindow inherits Window {
+    title: "帮助 · pyrenean-lily";
+    preferred-width: 980px;
+    preferred-height: 700px;
+    min-width: 820px;
+    min-height: 560px;
+    background: Tokens.surface;
+
+    in-out property <int> current: 0;
+    callback closed();
+
+    private property <[NavItem]> nav-items: [
+        { title: "快速上手", group: "入门" },
+        { title: "搜索语法", group: "" },
+        { title: "文件类型与场景", group: "" },
+        { title: "正则入门", group: "正则" },
+        { title: "常用示例", group: "" },
+    ];
+
+    VerticalLayout {
+        spacing: 0px;
+
+        Rectangle {
+            height: Tokens.titlebar-h;
+            background: Tokens.surface;
+
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 8px;
+                Glyph { d: Icons.help; size: 17px; ink: Tokens.muted; weight: 1.7px; }
+                Text {
+                    text: "帮助";
+                    color: Tokens.text;
+                    font-family: Tokens.font-sans;
+                    font-size: Tokens.text-md;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "搜索语法 · 文件类型 · 正则入门";
+                    color: Tokens.muted;
+                    font-family: Tokens.font-sans;
+                    font-size: Tokens.text-sm;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                width: 100%;
+                height: 1px;
+                background: Tokens.line;
+            }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 0px;
+
+            // 左侧导航
+            Rectangle {
+                width: 200px;
+                background: Tokens.surface-2;
+
+                Rectangle {
+                    x: parent.width - 1px;
+                    width: 1px;
+                    height: 100%;
+                    background: Tokens.line;
+                }
+
+                VerticalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 12px;
+                    spacing: 2px;
+                    alignment: start;
+
+                    for item[idx] in root.nav-items : VerticalLayout {
+                        spacing: 2px;
+                        alignment: start;
+
+                        if item.group != "" : Text {
+                            text: item.group;
+                            color: Tokens.muted;
+                            font-family: Tokens.font-sans;
+                            font-size: Tokens.text-2xs;
+                            letter-spacing: 0.8px;
+                            height: 28px;
+                            vertical-alignment: center;
+                        }
+
+                        nav-row := Rectangle {
+                            width: parent.width;
+                            height: 32px;
+                            border-radius: Tokens.radius-sm;
+                            background: idx == root.current
+                                ? Tokens.primary-soft
+                                : (nav-ta.has-hover ? Tokens.surface-3 : transparent);
+
+                            Rectangle {
+                                visible: idx == root.current;
+                                x: 0;
+                                width: 2px;
+                                height: 100%;
+                                background: Tokens.primary;
+                            }
+
+                            Text {
+                                x: 10px;
+                                height: 100%;
+                                text: item.title;
+                                color: idx == root.current ? Tokens.primary : Tokens.muted;
+                                font-family: Tokens.font-sans;
+                                font-size: Tokens.text-md;
+                                font-weight: idx == root.current ? 600 : 400;
+                                vertical-alignment: center;
+                            }
+
+                            nav-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.current = idx; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 右侧正文
+            ScrollView {
+                horizontal-stretch: 1;
+
+                VerticalLayout {
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-top: 18px;
+                    padding-bottom: 40px;
+                    spacing: 0px;
+                    alignment: start;
+
+                    if root.current == 0 : SectionStart { }
+                    if root.current == 1 : SectionSyntax { }
+                    if root.current == 2 : SectionTypes { }
+                    if root.current == 3 : SectionRegex { }
+                    if root.current == 4 : SectionExamples { }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,56 @@
+// 设计变量：照 docs/ui/v2/tokens.css 一一对应。
+// 浅色 / 深色两组值都在这里，dark 跟随系统（Palette.color-scheme 会实时更新）。
+import { Palette } from "std-widgets.slint";
+
+export global Tokens {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+
+    out property <color> bg: dark ? #0f1218 : #f5f7fb;
+    out property <color> surface: dark ? #171b22 : #ffffff;
+    out property <color> surface-2: dark ? #1c212a : #eef2f8;
+    out property <color> surface-3: dark ? #262c37 : #e4eaf4;
+    out property <color> text: dark ? #e7ecf5 : #0f172a;
+    out property <color> muted: dark ? #9fadc2 : #55657d;
+    out property <color> faint: dark ? #8b99ad : #6d7c94;
+    out property <color> line: dark ? #2a3240 : #e2e8f0;
+    out property <color> line-strong: dark ? #3b4556 : #c9d3e2;
+    out property <color> primary: dark ? #7aa2ff : #2457f5;
+    out property <color> primary-hover: dark ? #6b93f0 : #1c48d4;
+    out property <color> primary-ink: dark ? #0b1020 : #ffffff;
+    out property <color> primary-soft: dark ? rgba(122, 162, 255, 0.16) : #e8eefe;
+    out property <color> primary-line: dark ? #3d5da8 : #b9cafc;
+    out property <color> ext-ink: dark ? #b6cbff : #1d3fbf;
+    out property <color> accent: dark ? #3fbfb6 : #0f8f8e;
+    out property <color> accent-ink: dark ? #6fd3ca : #0b6b6a;
+    out property <color> accent-soft: dark ? rgba(63, 191, 182, 0.14) : #e2f4f3;
+    out property <color> success: dark ? #3ddc97 : #16794f;
+    out property <color> danger: dark ? #ff8b84 : #b3261e;
+    out property <color> danger-soft: dark ? rgba(255, 139, 132, 0.14) : #fdecea;
+    // 关键词强调色：和选中行底色必须不同
+    out property <color> mark: dark ? #6b5117 : #ffe9a8;
+    out property <color> mark-ink: dark ? #ffe9a8 : #3b2a00;
+    out property <color> mark-strong: dark ? #d8a52a : #ffc94a;
+    out property <color> mark-strong-ink: dark ? #241a00 : #2a1d00;
+    out property <color> mark-strong-line: dark ? #f0c14a : #e3a812;
+    out property <color> scrim: dark ? rgba(0, 0, 0, 0.5) : rgba(15, 23, 42, 0.3);
+    out property <color> close-hover: #e5484d;
+
+    out property <string> font-sans: "Microsoft YaHei UI";
+    out property <string> font-mono: "Consolas";
+
+    out property <length> text-2xs: 11px;
+    out property <length> text-sm: 12px;
+    out property <length> text-md: 13px;
+    out property <length> text-lg: 15px;
+    out property <length> text-xl: 18px;
+
+    out property <length> radius-xs: 4px;
+    out property <length> radius-sm: 6px;
+    out property <length> radius-md: 8px;
+    out property <length> radius-lg: 12px;
+
+    out property <length> titlebar-h: 40px;
+    out property <length> statusbar-h: 28px;
+    out property <length> config-w: 324px;
+    out property <length> row-h: 28px;
+}

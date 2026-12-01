@@ -1,0 +1,1300 @@
+// 主窗口：标题栏 / 一次输入栏 / 配置栏 + 结果区 / 状态栏。布局常量见 tokens.slint。
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { Glyph, Icons } from "icons.slint";
+import { App, Phase, ResultRow, Scene } from "app-state.slint";
+import { Btn, IconBtn, TextField, StepBadge, Tag, VLine } from "widgets.slint";
+
+export { AboutWindow } from "about.slint";
+export { HelpWindow } from "help.slint";
+export { App, Phase } from "app-state.slint";
+export { Scene, ResultRow, Folder, Segment } from "app-state.slint";
+
+// ---------- 标题栏 ----------
+component TitleBar inherits Rectangle {
+    height: Tokens.titlebar-h;
+    background: Tokens.surface;
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 8px;
+        width: 100%;
+        height: 100%;
+
+        Glyph { d: Icons.mark; size: 17px; ink: Tokens.primary; weight: 1.9px; }
+        Text {
+            text: "pyrenean-lily";
+            color: Tokens.text;
+            font-family: Tokens.font-sans;
+            font-size: Tokens.text-md;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Text {
+            text: "rgx 桌面搜索";
+            color: Tokens.muted;
+            font-family: Tokens.font-sans;
+            font-size: Tokens.text-sm;
+            vertical-alignment: center;
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        nav-help := Rectangle {
+            width: nav-help-box.preferred-width;
+            height: 26px;
+            border-radius: Tokens.radius-sm;
+            background: nav-help-ta.has-hover ? Tokens.surface-2 : transparent;
+
+            nav-help-box := HorizontalLayout {
+        width: 100%;
+        height: 100%;
+                padding-left: 9px;
+                padding-right: 9px;
+                spacing: 5px;
+                alignment: center;
+                Text {
+                    text: "帮助";
+                    color: nav-help-ta.has-hover ? Tokens.text : Tokens.muted;
+                    font-family: Tokens.font-sans;
+                    font-size: Tokens.text-sm;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: kbd-text.preferred-width + 8px;
+                    height: 16px;
+                    border-radius: Tokens.radius-xs;
+                    background: Tokens.surface-3;
+                    border-width: 1px;
+                    border-color: Tokens.line;
+                    kbd-text := Text {
+                        text: "F1";
+                        color: Tokens.muted;
+                        font-family: Tokens.font-mono;
+                        font-size: Tokens.text-2xs;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            nav-help-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { App.open-help(); }
+            }
+        }
+
+        nav-about := Rectangle {
+            width: nav-about-box.preferred-width;
+            height: 26px;
+            border-radius: Tokens.radius-sm;
+            background: nav-about-ta.has-hover ? Tokens.surface-2 : transparent;
+
+            nav-about-box := HorizontalLayout {
+        width: 100%;
+        height: 100%;
+                padding-left: 9px;
+                padding-right: 9px;
+                alignment: center;
+                Text {
+                    text: "关于";
+                    color: nav-about-ta.has-hover ? Tokens.text : Tokens.muted;
+                    font-family: Tokens.font-sans;
+                    font-size: Tokens.text-sm;
+                    vertical-alignment: center;
+                }
+            }
+
+            nav-about-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { App.open-about(); }
+            }
+        }
+    }
+
+    Rectangle {
+        y: parent.height - 1px;
+        width: 100%;
+        height: 1px;
+        background: Tokens.line;
+    }
+}
+
+// ---------- 一次输入栏 ----------
+component QueryBar inherits Rectangle {
+    height: 58px;
+    background: Tokens.surface;
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 10px;
+        width: 100%;
+        height: 100%;
+
+        // 输入框 + 模式切换画在同一个描边盒子里
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 34px;
+            border-radius: Tokens.radius-sm;
+            background: Tokens.surface;
+            border-width: 1px;
+            border-color: qfield.focused ? Tokens.primary : Tokens.line-strong;
+
+            HorizontalLayout {
+                padding-right: 5px;
+                spacing: 6px;
+
+                qfield := TextField {
+                    horizontal-stretch: 1;
+                    box-height: 32px;
+                    bordered: false;
+                    glyph: Icons.search;
+                    mono: true;
+                    placeholder: "输入关键词，搜索文件内容…";
+                    text <=> App.query;
+                    accepted => { App.search(); }
+                }
+
+                mode := Rectangle {
+                    width: mode-box.preferred-width;
+                    height: 25px;
+                    border-radius: Tokens.radius-xs;
+                    background: Tokens.surface-3;
+
+                    mode-box := HorizontalLayout {
+                        width: 100%;
+                        height: 100%;
+                        padding: 2px;
+                        spacing: 2px;
+
+                        for m[mi] in [false, true] : mode-btn := Rectangle {
+                            width: mode-text.preferred-width + 20px;
+                            height: 21px;
+                            border-radius: Tokens.radius-xs;
+                            background: (mi == 1) == App.regex-mode
+                                ? Tokens.surface
+                                : (mode-btn-ta.has-hover ? Tokens.surface-2 : transparent);
+
+                            mode-text := Text {
+                                text: mi == 0 ? "普通" : "正则";
+                                color: (mi == 1) == App.regex-mode ? Tokens.text : Tokens.muted;
+                                font-family: Tokens.font-sans;
+                                font-size: Tokens.text-sm;
+                                font-weight: (mi == 1) == App.regex-mode ? 600 : 400;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            mode-btn-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { App.regex-mode = mi == 1; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Btn {
+            label: "搜索";
+            glyph: Icons.search;
+            primary: true;
+            clicked => { App.search(); }
+        }
+    }
+
+    Rectangle {
+        y: parent.height - 1px;
+        width: 100%;
+        height: 1px;
+        background: Tokens.line;
+    }
+
+    init => {
+        qfield.grab-focus();
+    }
+}
+
+// ---------- 配置栏 ----------
+component SectionHead inherits HorizontalLayout {
+    in property <int> number;
+    in property <string> title;
+
+    height: 20px;
+    spacing: 8px;
+    alignment: start;
+
+    StepBadge { number: root.number; }
+    Text {
+        text: root.title;
+        color: Tokens.text;
+        font-family: Tokens.font-sans;
+        font-size: Tokens.text-md;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}
+
+component SceneCard inherits Rectangle {
+    in property <Scene> scene;
+    in property <int> index;
+
+    height: card-layout.preferred-height;
+    border-radius: Tokens.radius-sm;
+    background: scene.enabled ? Tokens.primary-soft : Tokens.surface;
+    border-width: 1px;
+    border-color: scene.enabled ? Tokens.primary-line : Tokens.line;
+
+    card-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { App.toggle-scene(index); }
+    }
+
+    card-layout := VerticalLayout {
+        width: 100%;
+        padding: 8px;
+        spacing: 7px;
+
+        HorizontalLayout {
+            height: 24px;
+            spacing: 4px;
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+
+                // 勾选框：16×16 的方块
+                Rectangle {
+                    width: 16px;
+                    height: 16px;
+                    border-radius: 3px;
+                    background: scene.enabled ? Tokens.primary : Tokens.surface;
+                    border-width: 1.5px;
+                    border-color: scene.enabled ? Tokens.primary : Tokens.line-strong;
+
+                    if scene.enabled : Glyph {
+                        d: "M5 12.5 L10 17.5 L19 7";
+                        size: 11px;
+                        weight: 2.6px;
+                        ink: Tokens.primary-ink;
+                    }
+                }
+                Text {
+                    text: scene.name;
+                    color: Tokens.text;
+                    font-family: Tokens.font-sans;
+                    font-size: Tokens.text-sm;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                if !scene.builtin : Tag {
+                    label: "自定义";
+                    ink: Tokens.muted;
+                    stroke: Tokens.line;
+                }
+            }
+
+            if !scene.builtin : IconBtn {
+                glyph: Icons.pencil;
+                glyph-size: 13px;
+                clicked => { App.edit-scene(index); }
+            }
+            if !scene.builtin : IconBtn {
+                glyph: Icons.trash;
+                glyph-size: 13px;
+                danger: true;
+                clicked => { App.delete-scene(index); }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            Text {
+                text: "\{scene.exts.length} 种后缀";
+                color: Tokens.muted;
+                font-family: Tokens.font-mono;
+                font-size: Tokens.text-2xs;
+                vertical-alignment: center;
+            }
+        }
+
+        FlexboxLayout {
+            spacing: 4px;
+            for e in scene.exts : Tag {
+                label: e;
+                ink: scene.enabled ? Tokens.ext-ink : Tokens.muted;
+                stroke: scene.enabled ? Tokens.primary-line : Tokens.line;
+            }
+        }
+    }
+}
+
+component ConfigBar inherits Rectangle {
+    width: Tokens.config-w;
+    background: Tokens.surface-2;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        // 滚动区放进会收缩的容器，否则内容一高就把贴底汇总行挤出可视区
+        Rectangle {
+            vertical-stretch: 1;
+
+            ScrollView {
+                width: 100%;
+                height: 100%;
+                content-width: self.width;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 10px;
+                alignment: start;
+
+                HorizontalLayout {
+                    height: 24px;
+                    padding-left: 6px;
+        width: 100%;
+                    padding-right: 6px;
+                    Text {
+                        text: "配置";
+                        color: Tokens.muted;
+                        font-family: Tokens.font-sans;
+                        font-size: Tokens.text-2xs;
+                        letter-spacing: 0.8px;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    reset-btn := Rectangle {
+                        width: reset-text.preferred-width + 8px;
+                        height: 24px;
+                        border-radius: Tokens.radius-xs;
+                        background: reset-ta.has-hover ? Tokens.surface-3 : transparent;
+                        reset-text := Text {
+                            text: "重置为默认";
+                            color: Tokens.primary;
+                            font-family: Tokens.font-sans;
+                            font-size: Tokens.text-sm;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        reset-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { App.reset-config(); }
+                        }
+                    }
+                }
+
+                // ① 目标文件夹
+                Rectangle {
+                    border-radius: Tokens.radius-md;
+                    background: Tokens.surface;
+                    border-width: 1px;
+                    border-color: Tokens.line;
+                    height: folder-sec.preferred-height;
+
+                    folder-sec := VerticalLayout {
+                        width: 100%;
+                        padding: 12px;
+                        spacing: 0px;
+                        alignment: start;
+
+                        SectionHead { number: 1; title: "目标文件夹"; }
+                        Text {
+                            text: "搜索时只遍历下列文件夹及其子文件夹";
+                            color: Tokens.muted;
+                            font-family: Tokens.font-sans;
+                            font-size: Tokens.text-sm;
+                            wrap: word-wrap;
+                            height: self.preferred-height;
+                        }
+
+                        Rectangle { height: 9px; }
+
+                        if App.folders.length == 0 : Text {
+                            text: "还没有添加文件夹";
+                            color: Tokens.faint;
+                            font-family: Tokens.font-sans;
+                            font-size: Tokens.text-sm;
+                            height: 28px;
+                            vertical-alignment: center;
+                        }
+
+                        VerticalLayout {
+                            spacing: 4px;
+
+                            for f[fi] in App.folders : Rectangle {
+                                height: 28px;
+                                border-radius: Tokens.radius-sm;
+                                background: Tokens.surface-2;
+
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 4px;
+                                    width: 100%;
+                                    height: 100%;
+                                    spacing: 7px;
+                                    Glyph { d: Icons.folder; size: 14px; ink: Tokens.accent; weight: 1.6px; }
+                                    Text {
+                                        text: f.path;
+                                        color: Tokens.text;
+                                        font-family: Tokens.font-mono;
+                                        font-size: Tokens.text-sm;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                    }
+                                    IconBtn {
+                                        glyph: Icons.cross;
+                                        glyph-size: 12px;
+                                        clicked => { App.remove-folder(fi); }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle { height: 8px; }
+
+                        add-folder-btn := Rectangle {
+                            width: 100%;
+                            height: 28px;
+                            border-radius: Tokens.radius-sm;
+                            background: add-folder-ta.has-hover ? Tokens.surface-2 : Tokens.surface;
+                            border-width: 1px;
+                            border-color: Tokens.line-strong;
+
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 6px;
+                                Glyph { d: Icons.plus; size: 14px; ink: Tokens.text; weight: 2px; }
+                                Text {
+                                    text: "添加文件夹";
+                                    color: Tokens.text;
+                                    font-family: Tokens.font-sans;
+                                    font-size: Tokens.text-sm;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            add-folder-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { App.add-folder(); }
+                            }
+                        }
+                    }
+                }
+
+                // ② 候选文件类型
+                Rectangle {
+                    border-radius: Tokens.radius-md;
+                    background: Tokens.surface;
+                    border-width: 1px;
+                    border-color: Tokens.line;
+                    height: scene-sec.preferred-height;
+
+                    scene-sec := VerticalLayout {
+                        width: 100%;
+                        padding: 12px;
+                        spacing: 8px;
+                        alignment: start;
+
+                        SectionHead { number: 2; title: "候选文件类型"; }
+                        Text {
+                            text: "场景可多选，选中后按后缀合并去重";
+                            color: Tokens.muted;
+                            font-family: Tokens.font-sans;
+                            font-size: Tokens.text-sm;
+                            wrap: word-wrap;
+                            height: self.preferred-height;
+                        }
+
+                        for s[si] in App.scenes : SceneCard {
+                            scene: s;
+                            index: si;
+                        }
+
+                        new-scene-btn := Rectangle {
+                            width: 100%;
+                            height: 28px;
+                            border-radius: Tokens.radius-sm;
+                            background: new-scene-ta.has-hover ? Tokens.surface-2 : Tokens.surface;
+                            border-width: 1px;
+                            border-color: Tokens.line-strong;
+
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 6px;
+                                Glyph { d: Icons.plus; size: 14px; ink: Tokens.text; weight: 2px; }
+                                Text {
+                                    text: "添加自定义场景";
+                                    color: Tokens.text;
+                                    font-family: Tokens.font-sans;
+                                    font-size: Tokens.text-sm;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            new-scene-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { App.new-scene(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        }
+
+        // 贴底的汇总行：滚动时也看得到
+        Rectangle {
+            height: summary-box.preferred-height;
+            background: Tokens.surface-2;
+
+            Rectangle {
+                y: 0;
+                width: 100%;
+                height: 1px;
+                background: Tokens.line;
+            }
+
+            summary-box := VerticalLayout {
+                width: 100%;
+                padding: 9px;
+                spacing: 0px;
+                alignment: start;
+
+                HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 7px;
+                    spacing: 0px;
+                    Text {
+                        text: "已选 ";
+                        color: Tokens.muted;
+                        font-family: Tokens.font-sans;
+                        font-size: Tokens.text-sm;
+                    }
+                    Text {
+                        text: "\{App.selected-scenes}";
+                        color: Tokens.text;
+                        font-family: Tokens.font-sans;
+                        font-size: Tokens.text-sm;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: " 个场景 · 合并去重后 ";
+                        color: Tokens.muted;
+                        font-family: Tokens.font-sans;
+                        font-size: Tokens.text-sm;
+                    }
+                    Text {
+                        text: "\{App.ext-count}";
+                        color: Tokens.text;
+                        font-family: Tokens.font-sans;
+                        font-size: Tokens.text-sm;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: " 种后缀";
+                        color: Tokens.muted;
+                        font-family: Tokens.font-sans;
+                        font-size: Tokens.text-sm;
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 7px;
+                    Text {
+                        text: "不在场景里的文件不会打开";
+                        color: Tokens.muted;
+                        font-family: Tokens.font-sans;
+                        font-size: Tokens.text-sm;
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        height: 100%;
+        background: Tokens.line;
+    }
+}
+
+// ---------- 结果行 ----------
+component RowView inherits Rectangle {
+    in property <ResultRow> item;
+    in property <bool> sel: false;
+    callback picked();
+    callback opened();
+    callback toggled();
+    callback revealed();
+    callback copied();
+
+    height: Tokens.row-h;
+    background: sel ? Tokens.primary-soft : (item-ta.has-hover ? Tokens.surface-2 : transparent);
+    border-radius: Tokens.radius-xs;
+
+    // 选中：左侧 2px 主色条
+    if sel : Rectangle {
+        x: 0;
+        width: 2px;
+        height: 100%;
+        background: Tokens.primary;
+    }
+
+    if item.is-file : HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 7px;
+
+        Rectangle {
+            width: 14px;
+            height: 100%;
+            chevron-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.toggled(); }
+            }
+            Glyph {
+                d: item.expanded ? Icons.chevron : "m9 6 6 6-6 6";
+                size: 12px;
+                weight: 2.4px;
+                ink: chevron-ta.has-hover ? Tokens.text : Tokens.faint;
+            }
+        }
+
+        Glyph { d: Icons.file; size: 14px; ink: Tokens.muted; weight: 1.6px; }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 100%;
+            clip: true;
+
+            HorizontalLayout {
+                spacing: 0px;
+                alignment: start;
+                Text {
+                    text: item.dir;
+                    color: Tokens.muted;
+                    font-family: Tokens.font-mono;
+                    font-size: Tokens.text-sm;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: item.name;
+                    color: Tokens.text;
+                    font-family: Tokens.font-mono;
+                    font-size: Tokens.text-sm;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        if item.container != "" : Tag {
+            label: item.container;
+            accent: true;
+            ink: Tokens.accent-ink;
+        }
+
+        Rectangle {
+            width: count-text.preferred-width + 10px;
+            height: 16px;
+            border-radius: 999px;
+            background: Tokens.surface-3;
+            count-text := Text {
+                text: "\{item.count}";
+                color: Tokens.muted;
+                font-family: Tokens.font-mono;
+                font-size: Tokens.text-2xs;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    if !item.is-file : HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        padding-left: 34px;
+        padding-right: 8px;
+        spacing: 10px;
+
+        Text {
+            width: 32px;
+            text: "\{item.line}";
+            color: Tokens.muted;
+            font-family: Tokens.font-mono;
+            font-size: Tokens.text-2xs;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 100%;
+            clip: true;
+
+            HorizontalLayout {
+                spacing: 0px;
+                alignment: start;
+                for seg in item.segments : Rectangle {
+                    width: seg-text.preferred-width + 2px;
+                    height: 17px;
+                    border-radius: 2px;
+                    background: seg.highlighted
+                        ? (root.sel ? Tokens.mark-strong : Tokens.mark)
+                        : transparent;
+
+                    seg-text := Text {
+                        x: 1px;
+                        y: 0;
+                        height: 17px;
+                        text: seg.text;
+                        color: seg.highlighted
+                            ? (root.sel ? Tokens.mark-strong-ink : Tokens.mark-ink)
+                            : Tokens.text;
+                        font-family: Tokens.font-mono;
+                        font-size: Tokens.text-sm;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    item-ta := TouchArea {
+        clicked => { root.picked(); }
+        double-clicked => { root.opened(); }
+    }
+
+    ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: "用默认程序打开";
+                activated => { root.opened(); }
+            }
+            MenuItem {
+                title: "在资源管理器中显示";
+                activated => { root.revealed(); }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: "复制路径";
+                activated => { root.copied(); }
+            }
+        }
+    }
+}
+
+// ---------- 空态 / 出错 ----------
+component EmptyState inherits VerticalLayout {
+    padding-left: 48px;
+    padding-right: 48px;
+    padding-top: 40px;
+    padding-bottom: 40px;
+    spacing: 10px;
+    alignment: center;
+
+    Rectangle {
+        width: 34px;
+        height: 34px;
+        Glyph {
+            x: (parent.width - self.width) / 2;
+            d: Icons.search;
+            size: 34px;
+            ink: Tokens.line-strong;
+            weight: 1.6px;
+        }
+    }
+    Text {
+        text: "还没有开始搜索";
+        color: Tokens.text;
+        font-family: Tokens.font-sans;
+        font-size: Tokens.text-lg;
+        font-weight: 600;
+        horizontal-alignment: center;
+    }
+    Text {
+        text: "在左侧添加要搜索的文件夹，输入关键词后回车。rgx 能读进 PDF、Office、压缩包、邮件和数据库，一条查询覆盖所有格式。";
+        color: Tokens.muted;
+        font-family: Tokens.font-sans;
+        font-size: Tokens.text-md;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+        width: min(parent.width, 480px);
+    }
+    HorizontalLayout {
+        spacing: 24px;
+        alignment: center;
+        for s[si] in ["添加目标文件夹", "选好候选文件类型", "输入关键词搜索"] : HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            StepBadge { number: si + 1; }
+            Text {
+                text: s;
+                color: Tokens.muted;
+                font-family: Tokens.font-sans;
+                font-size: Tokens.text-sm;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+component ErrorState inherits VerticalLayout {
+    padding-left: 48px;
+    padding-right: 48px;
+    padding-top: 40px;
+    padding-bottom: 40px;
+    spacing: 10px;
+    alignment: center;
+
+    Rectangle {
+        width: 34px;
+        height: 34px;
+        Glyph {
+            x: (parent.width - self.width) / 2;
+            d: Icons.warn;
+            size: 34px;
+            ink: Tokens.danger;
+            weight: 1.6px;
+        }
+    }
+    Text {
+        text: "无法启动 rgx";
+        color: Tokens.text;
+        font-family: Tokens.font-sans;
+        font-size: Tokens.text-lg;
+        font-weight: 600;
+        horizontal-alignment: center;
+    }
+    Text {
+        text: App.error-text;
+        color: Tokens.muted;
+        font-family: Tokens.font-sans;
+        font-size: Tokens.text-md;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+        width: min(parent.width, 560px);
+    }
+    Btn {
+        label: "重新检测";
+        clicked => { App.retry-engine(); }
+    }
+}
+
+// ---------- 结果区 ----------
+component ResultPane inherits Rectangle {
+    background: Tokens.surface;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        width: 100%;
+        height: 100%;
+
+        // 二次筛选栏：空态 / 出错时整行隐藏
+        if App.has-results : Rectangle {
+
+            Rectangle {
+                y: parent.height - 1px;
+                width: 100%;
+                height: 1px;
+                background: Tokens.line;
+            }
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 12px;
+                width: 100%;
+                height: 100%;
+                spacing: 10px;
+
+                filter-field := TextField {
+                    width: 288px;
+                    box-height: 28px;
+                    glyph: Icons.funnel;
+                    font-size: Tokens.text-sm;
+                    clearable: true;
+                    placeholder: "按文件名二次筛选…";
+                    text <=> App.filter-text;
+                    edited(t) => { App.filter-changed(t); }
+                    cleared => { App.filter-changed(""); }
+                }
+
+                if App.phase == Phase.searching : Text {
+                    text: "已命中 \{App.file-count} 个文件";
+                    color: Tokens.muted;
+                    font-family: Tokens.font-sans;
+                    font-size: Tokens.text-sm;
+                    vertical-alignment: center;
+                }
+                if App.phase == Phase.done && App.filtering : Text {
+                    text: "筛选后 \{App.visible-files} / \{App.file-count} 个文件";
+                    color: Tokens.muted;
+                    font-family: Tokens.font-sans;
+                    font-size: Tokens.text-sm;
+                    vertical-alignment: center;
+                }
+                if App.phase == Phase.done && !App.filtering : Text {
+                    text: "\{App.file-count} 个文件 · \{App.hit-count} 处命中";
+                    color: Tokens.muted;
+                    font-family: Tokens.font-sans;
+                    font-size: Tokens.text-sm;
+                    vertical-alignment: center;
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Btn {
+                    label: "全部展开";
+                    small: true;
+                    font-size: Tokens.text-sm;
+                    clicked => { App.expand-all(); }
+                }
+                Btn {
+                    label: "全部折叠";
+                    small: true;
+                    font-size: Tokens.text-sm;
+                    clicked => { App.collapse-all(); }
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            background: Tokens.surface;
+
+            if App.phase == Phase.idle : EmptyState {
+                width: 100%;
+                height: 100%;
+            }
+            if App.phase == Phase.failed : ErrorState {
+                width: 100%;
+                height: 100%;
+            }
+            // 搜过了但一条没命中
+            if App.phase == Phase.done && App.rows.length == 0 : VerticalLayout {
+                padding-top: 40px;
+                spacing: 10px;
+                alignment: start;
+                Text {
+                    text: "没有命中";
+                    color: Tokens.muted;
+                    font-family: Tokens.font-sans;
+                    font-size: Tokens.text-lg;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "换个关键词，或者在左侧勾选更多候选文件类型。";
+                    color: Tokens.faint;
+                    font-family: Tokens.font-sans;
+                    font-size: Tokens.text-md;
+                    horizontal-alignment: center;
+                }
+            }
+
+            if App.has-results : ListView {
+                for r[ri] in App.rows : RowView {
+                    item: r;
+                    sel: App.selected-row == ri;
+                    picked => { App.select-row(ri); }
+                    opened => { App.open-file(r.path); }
+                    toggled => { App.toggle-row(ri); }
+                    revealed => { App.reveal-file(r.path); }
+                    copied => { App.copy-path(r.path); }
+                }
+            }
+        }
+    }
+}
+
+// ---------- 状态栏 ----------
+component StatusBar inherits Rectangle {
+    height: Tokens.statusbar-h;
+    background: Tokens.surface-2;
+
+    Rectangle {
+        y: 0;
+        width: 100%;
+        height: 1px;
+        background: Tokens.line;
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        width: 100%;
+        height: 100%;
+
+            // 进度：拿不到真实进度时用扫过动画，不编造百分比
+            Rectangle {
+                width: 104px;
+                height: 4px;
+                border-radius: 999px;
+                background: Tokens.surface-3;
+                clip: true;
+
+                Rectangle {
+                    visible: App.phase == Phase.done;
+                    width: 100%;
+                    height: 100%;
+                    border-radius: 999px;
+                    background: Tokens.success;
+                }
+
+                Rectangle {
+                    visible: App.phase == Phase.searching;
+                    x: (parent.width - 42px) * App.sweep;
+                    width: 42px;
+                    height: 100%;
+                    border-radius: 999px;
+                    background: Tokens.primary;
+                }
+            }
+
+        if App.phase == Phase.idle : Text {
+            text: "就绪 · 等待搜索";
+            color: Tokens.muted;
+            font-family: Tokens.font-sans;
+            font-size: Tokens.text-2xs;
+            vertical-alignment: center;
+        }
+
+        if App.phase == Phase.searching : Text {
+            text: "搜索中 · 已命中 \{App.file-count} 个文件";
+            color: Tokens.muted;
+            font-family: Tokens.font-sans;
+            font-size: Tokens.text-2xs;
+            vertical-alignment: center;
+        }
+
+        if App.phase == Phase.done && App.filtering : Text {
+            text: "筛选后 \{App.visible-files} / \{App.file-count} 个文件";
+            color: Tokens.muted;
+            font-family: Tokens.font-sans;
+            font-size: Tokens.text-2xs;
+            vertical-alignment: center;
+        }
+
+        if App.phase == Phase.done && !App.filtering : HorizontalLayout {
+            spacing: 12px;
+            alignment: center;
+            Text {
+                text: "命中文件 \{App.file-count}";
+                color: Tokens.muted;
+                font-family: Tokens.font-sans;
+                font-size: Tokens.text-2xs;
+                vertical-alignment: center;
+            }
+            if App.speed-text != "" : VLine { height: 11px; }
+            if App.speed-text != "" : Text {
+                text: "扫描速度 \{App.speed-text}";
+                color: Tokens.muted;
+                font-family: Tokens.font-sans;
+                font-size: Tokens.text-2xs;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: center;
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                border-radius: 999px;
+                background: (App.phase == Phase.failed || App.query-error != "") ? Tokens.danger : Tokens.success;
+            }
+            Text {
+                width: 460px;
+                horizontal-alignment: right;
+                text: App.phase == Phase.failed
+                    ? App.error-text
+                    : (App.query-error != "" ? App.query-error : App.engine-label);
+                color: (App.phase == Phase.failed || App.query-error != "") ? Tokens.danger : Tokens.muted;
+                font-family: Tokens.font-sans;
+                font-size: Tokens.text-2xs;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+// ---------- 场景编辑层 ----------
+component SceneSheet inherits Rectangle {
+    background: Tokens.scrim;
+
+    dismiss := TouchArea {
+        clicked => { App.cancel-scene-edit(); }
+    }
+
+    sheet := Rectangle {
+        width: 468px;
+        height: sheet-layout.preferred-height;
+        border-radius: Tokens.radius-lg;
+        background: Tokens.surface;
+        border-width: 1px;
+        border-color: Tokens.line-strong;
+
+        sheet-layout := VerticalLayout {
+            width: 100%;
+            spacing: 0px;
+            alignment: start;
+
+            Rectangle {
+                height: 46px;
+
+                Rectangle {
+                    y: parent.height - 1px;
+                    width: 100%;
+                    height: 1px;
+                    background: Tokens.line;
+                }
+
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 10px;
+                    width: 100%;
+                    height: 100%;
+                    Text {
+                        text: App.editing-scene >= 0 ? "编辑自定义场景" : "新建自定义场景";
+                        color: Tokens.text;
+                        font-family: Tokens.font-sans;
+                        font-size: Tokens.text-md;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    IconBtn {
+                        glyph: Icons.cross;
+                        glyph-size: 13px;
+                        clicked => { App.cancel-scene-edit(); }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                alignment: start;
+
+                VerticalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Text {
+                        text: "场景名称";
+                        color: Tokens.muted;
+                        font-family: Tokens.font-sans;
+                        font-size: Tokens.text-sm;
+                    }
+                    TextField {
+                        box-height: 32px;
+                        placeholder: "例如：合同台账";
+                        text <=> App.edit-name;
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Text {
+                        text: "筛选条件";
+                        color: Tokens.muted;
+                        font-family: Tokens.font-sans;
+                        font-size: Tokens.text-sm;
+                    }
+                    TextField {
+                        box-height: 32px;
+                        mono: true;
+                        font-size: Tokens.text-sm;
+                        placeholder: "docx, pdf, xlsx";
+                        text <=> App.edit-exts;
+                    }
+                }
+
+                Text {
+                    text: "填写文件后缀名，用逗号或空格分隔；* 表示所有类型。保存后这个场景出现在左侧「自定义场景」里，可以和其他场景一起勾选，重复的后缀只算一次。";
+                    color: Tokens.muted;
+                    font-family: Tokens.font-sans;
+                    font-size: Tokens.text-sm;
+                    wrap: word-wrap;
+                    height: self.preferred-height;
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-bottom: 16px;
+                spacing: 8px;
+                alignment: end;
+
+                Btn {
+                    label: "取消";
+                    clicked => { App.cancel-scene-edit(); }
+                }
+                Btn {
+                    label: "保存场景";
+                    primary: true;
+                    clicked => { App.save-scene(); }
+                }
+            }
+        }
+    }
+}
+
+// ---------- 主窗口 ----------
+export component MainWindow inherits Window {
+    title: "pyrenean-lily";
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 960px;
+    min-height: 620px;
+    background: Tokens.surface;
+
+    keys := FocusScope {
+        width: 100%;
+        height: 100%;
+
+        key-pressed(event) => {
+            if (event.text == Key.F1) {
+                App.open-help();
+                return accept;
+            }
+            if (event.text == Key.Escape && App.scene-sheet-open) {
+                App.cancel-scene-edit();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            width: 100%;
+            height: 100%;
+            spacing: 0px;
+            TitleBar {}
+            QueryBar {}
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 0px;
+                ConfigBar {}
+                ResultPane { horizontal-stretch: 1; }
+            }
+            StatusBar {}
+        }
+    }
+
+    if App.scene-sheet-open : SceneSheet {
+        width: 100%;
+        height: 100%;
+    }
+}
