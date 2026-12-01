@@ -29,6 +29,8 @@
 
 ## 2. 已定决策（不要重新论证；理由与实测数据见 `0000` §2–§3）
 
+本轮的设计决策另有 ADR 记述：`.agents/adr/0001-window-model.md`（三窗口、不做预览）、`0002-grouped-results.md`（分组两级列表、两种高亮色）、`0003-file-type-scenes.md`（场景与去重）、`0004-design-tokens.md`（一套变量、跟随系统）、`0005-design-artifacts.md`（设计稿是 HTML）。
+
 | 决策 | 结论 |
 |---|---|
 | UI 框架 | **Slint 1.19**（1.19.1 已实测；自带 `renderer-software`，满足"无 GPU 必须可用"） |
