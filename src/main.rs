@@ -1,6 +1,12 @@
+mod app;
+mod results;
+mod scenes;
+mod serve;
+mod shell;
+mod windows;
+
 slint::include_modules!();
 
 fn main() -> Result<(), slint::PlatformError> {
-    let ui = MainWindow::new()?;
-    ui.run()
+    app::run()
 }

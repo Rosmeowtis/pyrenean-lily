@@ -1,0 +1,696 @@
+//! 界面与引擎之间的接线：状态、查询、结果摊平、配置栏动作。
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::process::Command;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
+
+use crate::results::Results;
+use crate::scenes::{self, SceneDef};
+use crate::serve::{Event, Serve};
+use crate::shell;
+use crate::{App, Folder, MainWindow, Phase, Scene};
+
+pub fn run() -> Result<(), slint::PlatformError> {
+    let controller = Rc::new(Controller::new()?);
+    controller.wire();
+    controller.start();
+    controller.ui.show()?;
+    slint::run_event_loop()
+}
+
+struct State {
+    results: Results,
+    scenes: Vec<SceneDef>,
+    folders: Vec<String>,
+    filter: String,
+    /// 场景编辑层正在编辑哪个场景；None = 新建
+    editing: Option<usize>,
+    phase: Phase,
+    sweep: f32,
+    last_rebuild: Instant,
+}
+
+impl Default for State {
+    fn default() -> State {
+        State {
+            results: Results::default(),
+            scenes: scenes::defaults(),
+            folders: Vec::new(),
+            filter: String::new(),
+            editing: None,
+            phase: Phase::Idle,
+            sweep: 0.0,
+            last_rebuild: Instant::now(),
+        }
+    }
+}
+
+struct Controller {
+    ui: MainWindow,
+    rgx: RefCell<Option<PathBuf>>,
+    serve: RefCell<Option<Serve>>,
+    state: RefCell<State>,
+    _tick: Timer,
+}
+
+impl Controller {
+    fn new() -> Result<Controller, slint::PlatformError> {
+        let ui = MainWindow::new()?;
+        Ok(Controller {
+            ui,
+            rgx: RefCell::new(None),
+            serve: RefCell::new(None),
+            state: RefCell::new(State::default()),
+            _tick: Timer::default(),
+        })
+    }
+
+    fn g(&self) -> App<'_> {
+        self.ui.global::<App>()
+    }
+
+    fn start(self: &Rc<Self>) {
+        let (label, error) = match locate_rgx() {
+            Some(path) => {
+                let label = engine_label(&path).unwrap_or_else(|| "rgx".to_string());
+                *self.rgx.borrow_mut() = Some(path);
+                (label, None)
+            }
+            None => (
+                "rgx".to_string(),
+                Some(
+                    "找不到 rgx。安装后在 PATH 或 %USERPROFILE%\\.local\\bin 里放 rgx.exe。"
+                        .to_string(),
+                ),
+            ),
+        };
+
+        let g = self.g();
+        g.set_engine_label(label.clone().into());
+        g.set_phase(if error.is_some() {
+            Phase::Failed
+        } else {
+            Phase::Idle
+        });
+        g.set_error_text(error.unwrap_or_default().into());
+        self.state.borrow_mut().phase = g.get_phase();
+
+        // 命令行：`pyrenean-lily [--query 关键词] <文件夹>…`
+        let (folders, query) = parse_args();
+        if !folders.is_empty() {
+            self.state.borrow_mut().folders = folders;
+        }
+
+        self.push_folders();
+        self.push_scenes();
+
+        if !query.is_empty() {
+            self.g().set_query(query.as_str().into());
+            self.search();
+        }
+
+        let weak = Rc::downgrade(self);
+        self._tick
+            .start(TimerMode::Repeated, Duration::from_millis(60), move || {
+                if let Some(controller) = weak.upgrade() {
+                    controller.tick();
+                }
+            });
+    }
+
+    fn wire(self: &Rc<Self>) {
+        let g = self.g();
+        let weak = Rc::downgrade(self);
+
+        macro_rules! on {
+            ($setter:ident, $call:ident) => {{
+                let weak = weak.clone();
+                g.$setter(move || {
+                    if let Some(this) = weak.upgrade() {
+                        this.$call();
+                    }
+                });
+            }};
+        }
+
+        on!(on_search, search);
+        on!(on_expand_all, expand_all);
+        on!(on_collapse_all, collapse_all);
+        on!(on_add_folder, add_folder);
+        on!(on_new_scene, new_scene);
+        on!(on_save_scene, save_scene);
+        on!(on_cancel_scene_edit, cancel_scene_edit);
+        on!(on_reset_config, reset_config);
+        on!(on_retry_engine, retry_engine);
+        on!(on_open_help, open_help);
+        on!(on_open_about, open_about);
+
+        {
+            let weak = weak.clone();
+            g.on_select_row(move |row| {
+                if let Some(this) = weak.upgrade() {
+                    this.g().set_selected_row(row);
+                }
+            });
+        }
+        {
+            let weak = weak.clone();
+            g.on_toggle_row(move |row| {
+                if let Some(this) = weak.upgrade() {
+                    this.state
+                        .borrow_mut()
+                        .results
+                        .toggle_row(row.max(0) as usize);
+                    this.rebuild();
+                }
+            });
+        }
+        {
+            let weak = weak.clone();
+            g.on_filter_changed(move |text| {
+                if let Some(this) = weak.upgrade() {
+                    this.state.borrow_mut().filter = text.to_string();
+                    this.rebuild();
+                }
+            });
+        }
+        {
+            let weak = weak.clone();
+            g.on_remove_folder(move |index| {
+                if let Some(this) = weak.upgrade() {
+                    let index = index.max(0) as usize;
+                    if index < this.state.borrow().folders.len() {
+                        this.state.borrow_mut().folders.remove(index);
+                        this.push_folders();
+                    }
+                }
+            });
+        }
+        {
+            let weak = weak.clone();
+            g.on_toggle_scene(move |index| {
+                if let Some(this) = weak.upgrade() {
+                    let index = index.max(0) as usize;
+                    let mut state = this.state.borrow_mut();
+                    if let Some(scene) = state.scenes.get_mut(index) {
+                        scene.enabled = !scene.enabled;
+                    }
+                    drop(state);
+                    this.push_scenes();
+                }
+            });
+        }
+        {
+            let weak = weak.clone();
+            g.on_edit_scene(move |index| {
+                if let Some(this) = weak.upgrade() {
+                    this.edit_scene(index.max(0) as usize);
+                }
+            });
+        }
+        {
+            let weak = weak.clone();
+            g.on_delete_scene(move |index| {
+                if let Some(this) = weak.upgrade() {
+                    this.delete_scene(index.max(0) as usize);
+                }
+            });
+        }
+        {
+            let weak = weak.clone();
+            g.on_open_file(move |path| {
+                let Some(this) = weak.upgrade() else { return };
+                if let Err(err) = shell::open_file(path.as_str()) {
+                    this.set_query_error(err);
+                }
+            });
+        }
+        {
+            let weak = weak.clone();
+            g.on_reveal_file(move |path| {
+                let Some(this) = weak.upgrade() else { return };
+                if let Err(err) = shell::reveal_in_explorer(path.as_str()) {
+                    this.set_query_error(err);
+                }
+            });
+        }
+        {
+            let weak = weak.clone();
+            g.on_copy_path(move |path| {
+                let Some(this) = weak.upgrade() else { return };
+                if let Err(err) = shell::copy_text(path.as_str()) {
+                    this.set_query_error(err);
+                }
+            });
+        }
+    }
+
+    // ---------- 定时器 ----------
+
+    fn tick(&self) {
+        self.pump();
+        self.advance_sweep();
+        self.rebuild_if_due();
+    }
+
+    fn pump(&self) {
+        let mut finished = None;
+        let mut fatal = None;
+        {
+            let serve = self.serve.borrow();
+            let Some(serve) = serve.as_ref() else { return };
+            while let Some(event) = serve.try_next() {
+                match event {
+                    Event::Body(line) => self.state.borrow_mut().results.absorb(&line),
+                    Event::Done { status, error } => {
+                        finished = Some((status, error));
+                        break;
+                    }
+                    Event::Fatal(message) => {
+                        fatal = Some(message);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if let Some(message) = fatal {
+            self.serve.borrow_mut().take();
+            self.fail(message);
+            return;
+        }
+        if let Some((status, error)) = finished {
+            self.finish(status, error);
+        }
+    }
+
+    fn advance_sweep(&self) {
+        let mut state = self.state.borrow_mut();
+        if state.phase != Phase::Searching {
+            return;
+        }
+        state.sweep = (state.sweep + 0.035) % 1.0;
+        let sweep = state.sweep;
+        drop(state);
+        self.g().set_sweep(sweep);
+    }
+
+    fn rebuild_if_due(&self) {
+        let due = {
+            let state = self.state.borrow();
+            state.results.dirty
+                && (state.phase == Phase::Done
+                    || state.last_rebuild.elapsed() >= Duration::from_millis(150))
+        };
+        if due {
+            self.rebuild();
+        }
+    }
+
+    // ---------- 查询 ----------
+
+    fn search(&self) {
+        let g = self.g();
+        let query = g.get_query().to_string();
+        if query.trim().is_empty() {
+            return;
+        }
+        let folders = self.state.borrow().folders.clone();
+        if folders.is_empty() {
+            self.set_query_error("先添加至少一个目标文件夹".into());
+            return;
+        }
+
+        let argv = {
+            let state = self.state.borrow();
+            build_argv(&query, g.get_regex_mode(), &state.scenes, &folders)
+        };
+
+        {
+            let mut state = self.state.borrow_mut();
+            state.results.clear();
+            state.filter.clear();
+            state.phase = Phase::Searching;
+            state.sweep = 0.0;
+        }
+
+        g.set_filter_text(Default::default());
+        g.set_selected_row(-1);
+        g.set_query_error(Default::default());
+        g.set_speed_text(Default::default());
+        g.set_phase(Phase::Searching);
+        g.set_file_count(0);
+        g.set_hit_count(0);
+        g.set_visible_files(0);
+        g.set_rows(ModelRc::new(VecModel::from(Vec::new())));
+
+        if let Err(err) = self.send_query(argv) {
+            self.fail(err);
+        }
+    }
+
+    fn send_query(&self, argv: Vec<String>) -> Result<(), String> {
+        if self.serve.borrow().is_none() {
+            let exe = self.rgx.borrow().clone().ok_or("找不到 rgx")?;
+            let serve = Serve::start(&exe)?;
+            *self.serve.borrow_mut() = Some(serve);
+        }
+        let serve = self.serve.borrow();
+        serve.as_ref().ok_or("serve 未启动")?.send(argv)
+    }
+
+    fn finish(&self, status: i32, error: Option<String>) {
+        let speed = {
+            let mut state = self.state.borrow_mut();
+            state.phase = Phase::Done;
+            speed_label(state.results.bytes_searched, state.results.elapsed_secs)
+        };
+
+        let g = self.g();
+        g.set_phase(Phase::Done);
+        g.set_speed_text(speed.into());
+
+        match (status, error) {
+            (2, Some(message)) => {
+                let message = if message.starts_with("rgx ") || message.len() > 200 {
+                    // --help 之类会把整段正文塞进 error，状态栏放不下也没意义
+                    "查询失败：rgx 返回了错误".to_string()
+                } else {
+                    message
+                };
+                g.set_query_error(message.into());
+            }
+            _ => g.set_query_error(Default::default()),
+        }
+
+        self.rebuild();
+    }
+
+    fn fail(&self, message: String) {
+        {
+            let mut state = self.state.borrow_mut();
+            state.phase = Phase::Failed;
+        }
+        let g = self.g();
+        g.set_phase(Phase::Failed);
+        g.set_error_text(message.clone().into());
+        g.set_query_error(message.into());
+    }
+
+    fn set_query_error(&self, message: String) {
+        self.g().set_query_error(message.into());
+    }
+
+    // ---------- 结果 ----------
+
+    fn rebuild(&self) {
+        let (rows, files, hits, visible) = {
+            let mut state = self.state.borrow_mut();
+            let filter = state.filter.clone();
+            let rows = state.results.flatten(&filter);
+            state.last_rebuild = Instant::now();
+            (
+                rows,
+                state.results.file_count(),
+                state.results.hit_count,
+                state.results.visible_files(),
+            )
+        };
+
+        let g = self.g();
+        let row_count = i32::try_from(rows.len()).unwrap_or(i32::MAX);
+        g.set_rows(ModelRc::new(VecModel::from(rows)));
+        g.set_file_count(i32::try_from(files).unwrap_or(i32::MAX));
+        g.set_hit_count(i32::try_from(hits).unwrap_or(i32::MAX));
+        g.set_visible_files(i32::try_from(visible).unwrap_or(i32::MAX));
+        if g.get_selected_row() >= row_count {
+            g.set_selected_row(-1);
+        }
+    }
+
+    fn expand_all(&self) {
+        self.state.borrow_mut().results.set_all_expanded(true);
+        self.rebuild();
+    }
+
+    fn collapse_all(&self) {
+        self.state.borrow_mut().results.set_all_expanded(false);
+        self.rebuild();
+    }
+
+    // ---------- 配置栏 ----------
+
+    fn push_folders(&self) {
+        let folders: Vec<Folder> = self
+            .state
+            .borrow()
+            .folders
+            .iter()
+            .map(|path| Folder {
+                path: path.as_str().into(),
+            })
+            .collect();
+        self.g().set_folders(ModelRc::new(VecModel::from(folders)));
+    }
+
+    fn push_scenes(&self) {
+        let (items, enabled_count, ext_count) = {
+            let state = self.state.borrow();
+            let items: Vec<Scene> = state
+                .scenes
+                .iter()
+                .map(|scene| Scene {
+                    name: scene.name.as_str().into(),
+                    exts: ModelRc::new(VecModel::from(
+                        scene
+                            .exts
+                            .iter()
+                            .map(|e| e.as_str().into())
+                            .collect::<Vec<slint::SharedString>>(),
+                    )),
+                    builtin: scene.builtin,
+                    enabled: scene.enabled,
+                })
+                .collect();
+            let enabled = state.scenes.iter().filter(|s| s.enabled).count();
+            (items, enabled, scenes::extension_count(&state.scenes))
+        };
+
+        let g = self.g();
+        g.set_scenes(ModelRc::new(VecModel::from(items)));
+        g.set_selected_scenes(i32::try_from(enabled_count).unwrap_or(i32::MAX));
+        g.set_ext_count(i32::try_from(ext_count).unwrap_or(i32::MAX));
+    }
+
+    fn add_folder(&self) {
+        let Some(path) = shell::pick_folder("选择要搜索的文件夹") else {
+            return;
+        };
+        let text = path.to_string_lossy().replace('\\', "/");
+        let mut state = self.state.borrow_mut();
+        if state.folders.iter().any(|existing| existing == &text) {
+            return;
+        }
+        state.folders.push(text);
+        drop(state);
+        self.push_folders();
+    }
+
+    fn new_scene(&self) {
+        self.state.borrow_mut().editing = None;
+        let g = self.g();
+        g.set_editing_scene(-1);
+        g.set_scene_sheet_open(true);
+        g.set_edit_name(Default::default());
+        g.set_edit_exts(Default::default());
+    }
+
+    fn edit_scene(&self, index: usize) {
+        let (name, exts) = {
+            let state = self.state.borrow();
+            let Some(scene) = state.scenes.get(index) else {
+                return;
+            };
+            if scene.builtin {
+                return;
+            }
+            (scene.name.clone(), scene.exts.join(", "))
+        };
+        self.state.borrow_mut().editing = Some(index);
+        let g = self.g();
+        g.set_editing_scene(i32::try_from(index).unwrap_or(-1));
+        g.set_scene_sheet_open(true);
+        g.set_edit_name(name.into());
+        g.set_edit_exts(exts.into());
+    }
+
+    fn delete_scene(&self, index: usize) {
+        {
+            let mut state = self.state.borrow_mut();
+            let removable = state.scenes.get(index).is_some_and(|scene| !scene.builtin);
+            if !removable {
+                return;
+            }
+            state.scenes.remove(index);
+        }
+        self.push_scenes();
+    }
+
+    fn save_scene(&self) {
+        let g = self.g();
+        let name = g.get_edit_name().trim().to_string();
+        let exts = scenes::parse_exts(&g.get_edit_exts());
+        if name.is_empty() || exts.is_empty() {
+            self.set_query_error("场景名称和后缀清单都要填".into());
+            return;
+        }
+
+        {
+            let mut state = self.state.borrow_mut();
+            match state.editing {
+                Some(index) if index < state.scenes.len() => {
+                    let scene = &mut state.scenes[index];
+                    scene.name = name;
+                    scene.exts = exts;
+                }
+                _ => state.scenes.push(SceneDef {
+                    name,
+                    exts,
+                    builtin: false,
+                    enabled: true,
+                }),
+            }
+            state.editing = None;
+        }
+
+        g.set_scene_sheet_open(false);
+        self.push_scenes();
+    }
+
+    fn cancel_scene_edit(&self) {
+        self.state.borrow_mut().editing = None;
+        self.g().set_scene_sheet_open(false);
+    }
+
+    fn reset_config(&self) {
+        self.state.borrow_mut().scenes = scenes::defaults();
+        self.push_scenes();
+    }
+
+    fn retry_engine(&self) {
+        *self.serve.borrow_mut() = None;
+        match locate_rgx() {
+            Some(path) => {
+                let label = engine_label(&path).unwrap_or_else(|| "rgx".to_string());
+                *self.rgx.borrow_mut() = Some(path);
+                let g = self.g();
+                g.set_engine_label(label.into());
+                g.set_error_text(Default::default());
+                g.set_query_error(Default::default());
+                g.set_phase(Phase::Idle);
+                self.state.borrow_mut().phase = Phase::Idle;
+            }
+            None => self.fail("仍然找不到 rgx".into()),
+        }
+    }
+
+    fn open_help(&self) {
+        crate::windows::show_help();
+    }
+
+    fn open_about(&self) {
+        let g = self.g();
+        crate::windows::show_about(&g);
+    }
+}
+
+/// 位置参数是目标文件夹，`--query <关键词>` 让它在启动时立刻搜一次。
+fn parse_args() -> (Vec<String>, String) {
+    let mut folders = Vec::new();
+    let mut query = String::new();
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--query" => query = args.next().unwrap_or_default(),
+            path => {
+                let path = path.replace('\\', "/");
+                if std::path::Path::new(&path).is_dir() {
+                    folders.push(path);
+                }
+            }
+        }
+    }
+    (folders, query)
+}
+
+fn build_argv(query: &str, regex: bool, scenes: &[SceneDef], folders: &[String]) -> Vec<String> {
+    let mut argv = vec!["--json".to_string()];
+    if !regex {
+        argv.push("--fixed-strings".to_string());
+    }
+    for glob in scenes::union_globs(scenes) {
+        argv.push("--glob".to_string());
+        argv.push(glob);
+    }
+    argv.push("--regexp".to_string());
+    argv.push(query.to_string());
+    argv.extend(folders.iter().cloned());
+    argv
+}
+
+fn speed_label(bytes: u64, seconds: f64) -> String {
+    if bytes == 0 || seconds <= 0.0 {
+        return String::new();
+    }
+    format!("{:.1} MB/s", bytes as f64 / 1_000_000.0 / seconds)
+}
+
+fn locate_rgx() -> Option<PathBuf> {
+    if let Ok(path) = std::env::var("PYRENEAN_RGX") {
+        let path = PathBuf::from(path);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let candidate = dir.join("rgx.exe");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    if let Ok(home) = std::env::var("USERPROFILE") {
+        let candidate = PathBuf::from(home)
+            .join(".local")
+            .join("bin")
+            .join("rgx.exe");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    // 交给 PATH 解析
+    Command::new("rgx")
+        .arg("--version")
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|_| PathBuf::from("rgx"))
+}
+
+fn engine_label(exe: &std::path::Path) -> Option<String> {
+    let output = Command::new(exe).arg("--version").output().ok()?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut lines = text.lines();
+    let version = lines.next()?.trim().to_string();
+    let formats = lines
+        .next()?
+        .trim()
+        .strip_prefix("formats:")
+        .map(|list| list.split(',').filter(|f| !f.trim().is_empty()).count())?;
+    Some(format!("{version} · {formats} 种格式"))
+}
