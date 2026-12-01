@@ -22,7 +22,17 @@ component TitleBar inherits Rectangle {
         width: 100%;
         height: 100%;
 
-        Glyph { d: Icons.mark; size: 17px; ink: Tokens.primary; weight: 1.9px; }
+        Rectangle {
+            width: 18px;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: @image-url("../assets/icon-256.png");
+                image-fit: contain;
+                accessible-role: image;
+                accessible-label: "Pyrenean Lily";
+            }
+        }
         Text {
             text: "Pyrenean Lily";
             color: Tokens.text;
@@ -1362,6 +1372,7 @@ component SceneSheet inherits Rectangle {
 // ---------- 主窗口 ----------
 export component MainWindow inherits Window {
     title: "Pyrenean Lily";
+    icon: @image-url("../assets/icon-256.png");
     preferred-width: 1280px;
     preferred-height: 800px;
     min-width: 960px;
