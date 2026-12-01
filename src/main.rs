@@ -4,6 +4,7 @@ mod results;
 mod scenes;
 mod serve;
 mod shell;
+mod storage;
 mod windows;
 
 slint::include_modules!();

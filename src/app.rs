@@ -11,8 +11,9 @@ use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use crate::plan::Plan;
 use crate::results::Results;
 use crate::scenes::{self, SceneDef};
-use crate::serve::{Event, Serve};
+use crate::serve::{Event, NoConsoleWindow, Serve};
 use crate::shell;
+use crate::storage::{self, PersistedConfig};
 use crate::{App, Folder, MainWindow, Phase, Scene};
 
 pub fn run() -> Result<(), slint::PlatformError> {
@@ -38,6 +39,8 @@ struct State {
     /// 分批查询要复用的查询词与模式
     query: String,
     regex: bool,
+    /// 忽略 `.gitignore` 等 ignore 规则（rgx 的 `--no-ignore`）
+    ignore_rules: bool,
     last_rebuild: Instant,
 }
 
@@ -54,6 +57,7 @@ impl Default for State {
             plan: None,
             query: String::new(),
             regex: false,
+            ignore_rules: false,
             last_rebuild: Instant::now(),
         }
     }
@@ -109,11 +113,21 @@ impl Controller {
         g.set_error_text(error.unwrap_or_default().into());
         self.state.borrow_mut().phase = g.get_phase();
 
-        // 命令行：`pyrenean-lily [--query 关键词] <文件夹>…`
-        let (folders, query) = parse_args();
-        if !folders.is_empty() {
-            self.state.borrow_mut().folders = folders;
+        // 命令行：`pyrenean-lily [--query 关键词] <文件夹>…`。文件夹、候选类型、
+        // ignore 选项沿用上次存下来的配置；命令行给了文件夹就以命令行为准。
+        let saved = storage::load();
+        let (cli_folders, query) = parse_args();
+        {
+            let mut state = self.state.borrow_mut();
+            state.folders = if cli_folders.is_empty() {
+                saved.folders
+            } else {
+                cli_folders
+            };
+            state.scenes = saved.scenes;
+            state.ignore_rules = saved.ignore_rules;
         }
+        g.set_ignore_rules(saved.ignore_rules);
 
         self.push_folders();
         self.push_scenes();
@@ -151,6 +165,7 @@ impl Controller {
         on!(on_expand_all, expand_all);
         on!(on_collapse_all, collapse_all);
         on!(on_add_folder, add_folder);
+        on!(on_toggle_ignore_rules, toggle_ignore_rules);
         on!(on_new_scene, new_scene);
         on!(on_save_scene, save_scene);
         on!(on_cancel_scene_edit, cancel_scene_edit);
@@ -196,6 +211,7 @@ impl Controller {
                     if index < this.state.borrow().folders.len() {
                         this.state.borrow_mut().folders.remove(index);
                         this.push_folders();
+                        this.persist();
                     }
                 }
             });
@@ -211,6 +227,7 @@ impl Controller {
                     }
                     drop(state);
                     this.push_scenes();
+                    this.persist();
                 }
             });
         }
@@ -344,7 +361,9 @@ impl Controller {
     fn finish_batch(&self) {
         let (done, progress, finished) = {
             let mut state = self.state.borrow_mut();
-            let Some(plan) = state.plan.as_mut() else { return };
+            let Some(plan) = state.plan.as_mut() else {
+                return;
+            };
             plan.batch_finished();
             let counts = (plan.done_files(), plan.progress(), plan.finished());
             if counts.2 {
@@ -357,6 +376,12 @@ impl Controller {
         g.set_processed_files(i32::try_from(done).unwrap_or(i32::MAX));
         g.set_progress(progress);
 
+        // 上一批的命中已经攒齐：先摊平追加到面板，用户能看见结果在长，
+        // 不至于在大目录里以为程序卡死。最终顺序在 finish() 里统一收口。
+        if self.state.borrow().results.dirty {
+            self.rebuild();
+        }
+
         if finished {
             self.finish(0, None);
         } else {
@@ -367,10 +392,13 @@ impl Controller {
     fn send_next_batch(&self) {
         let argv = {
             let mut state = self.state.borrow_mut();
-            let (query, regex) = (state.query.clone(), state.regex);
-            let Some(plan) = state.plan.as_mut() else { return };
+            let (query, regex, ignore_rules) =
+                (state.query.clone(), state.regex, state.ignore_rules);
+            let Some(plan) = state.plan.as_mut() else {
+                return;
+            };
             plan.next_batch()
-                .map(|files| build_argv(&query, regex, &files))
+                .map(|files| build_argv(&query, regex, ignore_rules, &files))
         };
         let Some(argv) = argv else { return };
         if let Err(err) = self.send_query(argv) {
@@ -406,7 +434,7 @@ impl Controller {
 
         let argv = {
             let state = self.state.borrow();
-            build_list_argv(&state.scenes, &folders)
+            build_list_argv(&state.scenes, &folders, state.ignore_rules)
         };
 
         // 上一轮还没答完就又搜：协议没有取消消息，收掉进程重来，
@@ -482,6 +510,12 @@ impl Controller {
                 g.set_query_error(message.into());
             }
             _ => g.set_query_error(Default::default()),
+        }
+
+        // 全部分批都回来了：分批追加时行序是到达顺序，这里统一按绝对路径字典序收口。
+        // status 2（引擎出错）保持原样，别让一次失败的查询把已有顺序也搅乱。
+        if status != 2 {
+            self.state.borrow_mut().results.sort_by_path();
         }
 
         self.rebuild();
@@ -595,6 +629,27 @@ impl Controller {
         state.folders.push(text);
         drop(state);
         self.push_folders();
+        self.persist();
+    }
+
+    fn toggle_ignore_rules(&self) {
+        let value = {
+            let mut state = self.state.borrow_mut();
+            state.ignore_rules = !state.ignore_rules;
+            state.ignore_rules
+        };
+        self.g().set_ignore_rules(value);
+        self.persist();
+    }
+
+    /// 把当前配置写回磁盘；`APPDATA` 不可用时 storage 自己静默跳过。
+    fn persist(&self) {
+        let state = self.state.borrow();
+        storage::save(&PersistedConfig {
+            folders: state.folders.clone(),
+            scenes: state.scenes.clone(),
+            ignore_rules: state.ignore_rules,
+        });
     }
 
     fn new_scene(&self) {
@@ -635,6 +690,7 @@ impl Controller {
             state.scenes.remove(index);
         }
         self.push_scenes();
+        self.persist();
     }
 
     fn save_scene(&self) {
@@ -666,6 +722,7 @@ impl Controller {
 
         g.set_scene_sheet_open(false);
         self.push_scenes();
+        self.persist();
     }
 
     fn cancel_scene_edit(&self) {
@@ -674,8 +731,14 @@ impl Controller {
     }
 
     fn reset_config(&self) {
-        self.state.borrow_mut().scenes = scenes::defaults();
+        {
+            let mut state = self.state.borrow_mut();
+            state.scenes = scenes::defaults();
+            state.ignore_rules = false;
+        }
+        self.g().set_ignore_rules(false);
         self.push_scenes();
+        self.persist();
     }
 
     fn retry_engine(&self) {
@@ -725,8 +788,11 @@ fn parse_args() -> (Vec<String>, String) {
 }
 
 /// 枚举候选：`--files` 走 rgx 自己的遍历，glob 与 ignore 规则和搜索时一致。
-fn build_list_argv(scenes: &[SceneDef], folders: &[String]) -> Vec<String> {
+fn build_list_argv(scenes: &[SceneDef], folders: &[String], ignore_rules: bool) -> Vec<String> {
     let mut argv = vec!["--files".to_string()];
+    if ignore_rules {
+        argv.push("--no-ignore".to_string());
+    }
     for glob in scenes::union_globs(scenes) {
         argv.push("--glob".to_string());
         argv.push(glob);
@@ -736,8 +802,11 @@ fn build_list_argv(scenes: &[SceneDef], folders: &[String]) -> Vec<String> {
 }
 
 /// 一批候选文件的查询：路径显式列出来，不再带 `--glob`。
-fn build_argv(query: &str, regex: bool, files: &[String]) -> Vec<String> {
+fn build_argv(query: &str, regex: bool, ignore_rules: bool, files: &[String]) -> Vec<String> {
     let mut argv = vec!["--json".to_string()];
+    if ignore_rules {
+        argv.push("--no-ignore".to_string());
+    }
     if !regex {
         argv.push("--fixed-strings".to_string());
     }
@@ -754,19 +823,21 @@ fn speed_label(bytes: u64, seconds: f64) -> String {
     format!("{:.1} MB/s", bytes as f64 / 1_000_000.0 / seconds)
 }
 
+/// 找 rgx：优先用与自身 exe 同目录的那份——发行包里 rgx 就跟在旁边，
+/// PATH 上恰好还有别的同名程序时不能让它混进来。`PYRENEAN_RGX` 留给开发调试。
 fn locate_rgx() -> Option<PathBuf> {
+    let sibling = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("rgx.exe")))
+        .filter(|path| path.is_file());
+    if let Some(path) = sibling {
+        return Some(path);
+    }
+
     if let Ok(path) = std::env::var("PYRENEAN_RGX") {
         let path = PathBuf::from(path);
         if path.is_file() {
             return Some(path);
-        }
-    }
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
-        let candidate = dir.join("rgx.exe");
-        if candidate.is_file() {
-            return Some(candidate);
         }
     }
     if let Ok(home) = std::env::var("USERPROFILE") {
@@ -781,6 +852,7 @@ fn locate_rgx() -> Option<PathBuf> {
     // 交给 PATH 解析
     Command::new("rgx")
         .arg("--version")
+        .no_console_window()
         .output()
         .ok()
         .filter(|out| out.status.success())
@@ -788,7 +860,11 @@ fn locate_rgx() -> Option<PathBuf> {
 }
 
 fn engine_label(exe: &std::path::Path) -> Option<String> {
-    let output = Command::new(exe).arg("--version").output().ok()?;
+    let output = Command::new(exe)
+        .arg("--version")
+        .no_console_window()
+        .output()
+        .ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
     let mut lines = text.lines();
     let version = lines.next()?.trim().to_string();
@@ -798,4 +874,45 @@ fn engine_label(exe: &std::path::Path) -> Option<String> {
         .strip_prefix("formats:")
         .map(|list| list.split(',').filter(|f| !f.trim().is_empty()).count())?;
     Some(format!("{version} · {formats} 种格式"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NO_IGNORE: &str = "--no-ignore";
+
+    #[test]
+    fn ignore_rules_switch_reaches_both_queries() {
+        let folders = vec!["E:/corpus".to_string()];
+        let scenes = scenes::defaults();
+
+        let listed = build_list_argv(&scenes, &folders, true);
+        assert!(
+            listed.iter().any(|arg| arg == NO_IGNORE),
+            "枚举候选时也要忽略规则"
+        );
+        assert!(
+            !build_list_argv(&scenes, &folders, false)
+                .iter()
+                .any(|arg| arg == NO_IGNORE)
+        );
+
+        let files = vec!["E:/corpus/a.rs".to_string()];
+        let argv = build_argv("pmt", false, true, &files);
+        assert!(
+            argv.iter().any(|arg| arg == NO_IGNORE),
+            "查询时也要忽略规则"
+        );
+        assert_eq!(
+            argv.last(),
+            Some(&"E:/corpus/a.rs".to_string()),
+            "候选路径在末尾"
+        );
+        assert!(
+            !build_argv("pmt", false, false, &files)
+                .iter()
+                .any(|arg| arg == NO_IGNORE)
+        );
+    }
 }
