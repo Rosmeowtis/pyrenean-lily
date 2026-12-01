@@ -72,12 +72,14 @@
     border-radius: var(--radius-xs); color: var(--color-faint);
   }
   .iconbtn:hover { background: var(--color-surface-3); color: var(--color-text); }
+  .iconbtn.danger:hover { background: var(--color-danger-soft); color: var(--color-danger); }
   .iconbtn svg { width: 13px; height: 13px; }
   .addfolder { width: 100%; justify-content: center; border-style: dashed; }
 
   .scene { border: 1px solid var(--color-line); border-radius: var(--radius-sm); padding: 8px 10px; margin-bottom: 8px; }
   .scene.on { border-color: var(--color-primary-line); background: var(--color-primary-soft); }
-  .scene-head { display: flex; align-items: center; gap: 7px; font-size: var(--text-sm); cursor: pointer; }
+  .scene-head { display: flex; align-items: center; gap: 4px; font-size: var(--text-sm); }
+  .scene-toggle { display: flex; align-items: center; gap: 6px; min-width: 0; cursor: pointer; }
   /* 勾选框：24×24 的点击区，里面画 16×16 的方块 */
   .scene-head input {
     appearance: none; -webkit-appearance: none; width: 24px; height: 24px; margin: -5px 0 -5px -2px;
@@ -107,13 +109,13 @@
     border-radius: var(--radius-xs); background: var(--color-surface);
     border: 1px solid var(--color-line); color: var(--color-muted);
   }
-  .scene.on .ext { border-color: var(--color-primary-line); color: #1d3fbf; }
+  .scene.on .ext { border-color: var(--color-primary-line); color: var(--color-ext-ink); }
 
   /* 汇总行贴在配置栏底部，滚动时也看得到 */
   .cfg-sum {
     position: sticky; bottom: 0; margin: 0 -10px; padding: 9px 16px 10px;
     background: var(--color-surface-2); border-top: 1px solid var(--color-line);
-    box-shadow: 0 -6px 10px -8px rgb(15 23 42 / .2);
+    box-shadow: var(--shadow-pin);
     font-size: var(--text-sm); color: var(--color-muted); line-height: 1.6;
   }
   .cfg-sum b { color: var(--color-text); font-variant-numeric: tabular-nums; }
@@ -199,7 +201,7 @@
   .hit mark { background: var(--color-mark); color: var(--color-mark-ink); border-radius: 2px; padding: 0 1px; }
   /* 单击命中：整行高亮（主色浅染），关键词用另一档强调色 */
   .hit.sel { background: var(--color-primary-soft); box-shadow: inset 2px 0 0 var(--color-primary); }
-  .hit.sel mark { background: var(--color-mark-strong); color: var(--color-mark-strong-ink); box-shadow: inset 0 0 0 1px #e3a812; }
+  .hit.sel mark { background: var(--color-mark-strong); color: var(--color-mark-strong-ink); box-shadow: inset 0 0 0 1px var(--color-mark-strong-line); }
   html[data-state="searching"] .hit.sel { background: none; box-shadow: none; }
   html[data-state="searching"] .hit.sel mark { background: var(--color-mark); color: var(--color-mark-ink); box-shadow: none; }
 
@@ -266,7 +268,7 @@
   /* ---------- 场景编辑框 ---------- */
   .overlay {
     position: absolute; inset: 0; z-index: 30; display: none;
-    align-items: center; justify-content: center; background: rgb(15 23 42 / .3);
+    align-items: center; justify-content: center; background: var(--scrim);
   }
   html[data-state="scene"] .overlay { display: flex; }
   .sheet {
@@ -329,6 +331,10 @@
   <symbol id="i-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
     <path d="m4 20 4.5-1 10-10a2.1 2.1 0 0 0-3-3L5.5 16z"/>
   </symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 7h16"/><path d="M9.5 7V5.4A1.4 1.4 0 0 1 10.9 4h2.2a1.4 1.4 0 0 1 1.4 1.4V7"/>
+    <path d="m6.6 7 .8 12.1A1.5 1.5 0 0 0 8.9 20.5h6.2a1.5 1.5 0 0 0 1.5-1.4L17.4 7"/>
+  </symbol>
 </svg>
 
 <div class="win">
@@ -388,46 +394,56 @@
         <p class="cfg-help">场景可多选，选中后按后缀合并去重</p>
 
         <div class="scene on">
-          <label class="scene-head">
-            <input type="checkbox" checked>
-            <span class="scene-name">Office 场景</span>
+          <div class="scene-head">
+            <label class="scene-toggle">
+              <input type="checkbox" checked>
+              <span class="scene-name">Office 场景</span>
+            </label>
             <span class="scene-meta">7 种后缀</span>
-          </label>
+          </div>
           <div class="exts">
             <span class="ext">doc</span><span class="ext">docx</span><span class="ext">xls</span><span class="ext">xlsx</span><span class="ext">ppt</span><span class="ext">pptx</span><span class="ext">pdf</span>
           </div>
         </div>
 
         <div class="scene on">
-          <label class="scene-head">
-            <input type="checkbox" checked>
-            <span class="scene-name">编程场景</span>
+          <div class="scene-head">
+            <label class="scene-toggle">
+              <input type="checkbox" checked>
+              <span class="scene-name">编程场景</span>
+            </label>
             <span class="scene-meta">9 种后缀</span>
-          </label>
+          </div>
           <div class="exts">
             <span class="ext">rs</span><span class="ext">py</span><span class="ext">ts</span><span class="ext">js</span><span class="ext">go</span><span class="ext">java</span><span class="ext">md</span><span class="ext">markdown</span><span class="ext">log</span>
           </div>
         </div>
 
         <div class="scene on">
-          <label class="scene-head">
-            <input type="checkbox" checked>
-            <span class="scene-name">合同台账</span>
-            <span class="tag">自定义</span>
+          <div class="scene-head">
+            <label class="scene-toggle">
+              <input type="checkbox" checked>
+              <span class="scene-name">合同台账</span>
+              <span class="tag">自定义</span>
+            </label>
             <button class="iconbtn" aria-label="编辑场景 合同台账"><svg><use href="#i-pencil"/></svg></button>
+            <button class="iconbtn danger" aria-label="删除场景 合同台账"><svg><use href="#i-trash"/></svg></button>
             <span class="scene-meta">3 种后缀</span>
-          </label>
+          </div>
           <div class="exts"><span class="ext">docx</span><span class="ext">pdf</span><span class="ext">xlsx</span></div>
         </div>
 
         <div class="scene on">
-          <label class="scene-head">
-            <input type="checkbox" checked>
-            <span class="scene-name">日志归档</span>
-            <span class="tag">自定义</span>
+          <div class="scene-head">
+            <label class="scene-toggle">
+              <input type="checkbox" checked>
+              <span class="scene-name">日志归档</span>
+              <span class="tag">自定义</span>
+            </label>
             <button class="iconbtn" aria-label="编辑场景 日志归档"><svg><use href="#i-pencil"/></svg></button>
+            <button class="iconbtn danger" aria-label="删除场景 日志归档"><svg><use href="#i-trash"/></svg></button>
             <span class="scene-meta">2 种后缀</span>
-          </label>
+          </div>
           <div class="exts"><span class="ext">log</span><span class="ext">txt</span></div>
         </div>
 

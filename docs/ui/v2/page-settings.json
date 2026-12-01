@@ -5,6 +5,18 @@
         "kind": "desktop",
         "size": "1280x800"
       }
+    },
+    "about.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "help.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
     }
   },
   "devices": [

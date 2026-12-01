@@ -98,6 +98,15 @@ kbd {
                     linear-gradient(90deg, var(--color-line) 1px, transparent 1px);
   background-size: 32px 32px; opacity: .35;
 }
+@media (prefers-color-scheme: dark) {
+  .desktop {
+    background:
+      radial-gradient(900px 520px at 22% 12%, #1b2130 0%, transparent 62%),
+      radial-gradient(760px 620px at 84% 92%, #141a26 0%, transparent 60%),
+      var(--color-bg);
+  }
+  .desktop::before { opacity: .16; }
+}
 .dialogwin {
   position: relative; display: flex; flex-direction: column; overflow: hidden;
   background: var(--color-surface); border: 1px solid var(--color-line-strong);

@@ -15,6 +15,7 @@
   --color-primary-ink: #ffffff;   /* 主色上的文字 */
   --color-primary-soft: #e8eefe;  /* 主色浅染底：选中行、勾选中的标签 */
   --color-primary-line: #b9cafc;
+  --color-ext-ink: #1d3fbf;       /* 勾选中的场景里，后缀标签的字色 */
   --color-accent: #0f8f8e;        /* 点睛色：容器命中、扩展名 */
   --color-accent-ink: #0b6b6a;    /* 点睛色上的文字（白底 5.6:1） */
   --color-accent-soft: #e2f4f3;
@@ -26,6 +27,7 @@
   --color-mark-ink: #3b2a00;
   --color-mark-strong: #ffc94a;
   --color-mark-strong-ink: #2a1d00;
+  --color-mark-strong-line: #e3a812;
 
   /* 字体 */
   --font-sans: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
@@ -60,6 +62,8 @@
   --shadow-sm: 0 1px 2px rgb(15 23 42 / .06), 0 2px 6px rgb(15 23 42 / .04);
   --shadow-md: 0 4px 12px rgb(15 23 42 / .08), 0 12px 28px rgb(15 23 42 / .08);
   --shadow-lg: 0 2px 6px rgb(15 23 42 / .06), 0 24px 56px -12px rgb(15 23 42 / .28);
+  --shadow-pin: 0 -6px 10px -8px rgb(15 23 42 / .2);   /* 贴底栏上沿的投影 */
+  --scrim: rgb(15 23 42 / .3);                          /* 弹层遮罩 */
 
   /* 动效三档 */
   --dur-fast: 120ms;
@@ -76,4 +80,40 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root { --dur-fast: 0ms; --dur: 0ms; --dur-sheet: 0ms; }
+}
+
+/* 深色：跟随系统设置（三个窗口都只认这里，不做应用内开关） */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #0f1218;
+    --color-surface: #171b22;
+    --color-surface-2: #1c212a;
+    --color-surface-3: #262c37;
+    --color-text: #e7ecf5;
+    --color-muted: #9fadc2;
+    --color-faint: #8b99ad;
+    --color-line: #2a3240;
+    --color-line-strong: #3b4556;
+    --color-primary: #7aa2ff;
+    --color-primary-ink: #0b1020;
+    --color-primary-soft: rgb(122 162 255 / .16);
+    --color-primary-line: #3d5da8;
+    --color-ext-ink: #b6cbff;
+    --color-accent: #3fbfb6;
+    --color-accent-ink: #6fd3ca;
+    --color-accent-soft: rgb(63 191 182 / .14);
+    --color-success: #3ddc97;
+    --color-danger: #ff8b84;
+    --color-danger-soft: rgb(255 139 132 / .14);
+    --color-mark: #6b5117;
+    --color-mark-ink: #ffe9a8;
+    --color-mark-strong: #d8a52a;
+    --color-mark-strong-ink: #241a00;
+    --color-mark-strong-line: #f0c14a;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / .4);
+    --shadow-md: 0 4px 12px rgb(0 0 0 / .45), 0 12px 28px rgb(0 0 0 / .4);
+    --shadow-lg: 0 2px 6px rgb(0 0 0 / .4), 0 24px 56px -12px rgb(0 0 0 / .7);
+    --shadow-pin: 0 -6px 10px -8px rgb(0 0 0 / .6);
+    --scrim: rgb(0 0 0 / .5);
+  }
 }
