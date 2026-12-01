@@ -30,6 +30,8 @@ export struct Scene {
 
 export enum Phase {
     idle,
+    /// 正在枚举候选文件（此时还没有进度分母）
+    enumerating,
     searching,
     done,
     failed,
@@ -53,7 +55,10 @@ export global App {
 
     // ---- 状态 ----
     in-out property <Phase> phase: Phase.idle;
-    in-out property <float> sweep: 0;
+    /// 已处理批次的文件数 / 候选总数，0..1
+    in-out property <float> progress: 0;
+    in-out property <int> candidate-files: 0;
+    in-out property <int> processed-files: 0;
     in-out property <int> file-count: 0;
     in-out property <int> hit-count: 0;
     in-out property <string> speed-text;

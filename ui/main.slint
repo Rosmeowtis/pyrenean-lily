@@ -3,7 +3,7 @@ import { ListView, ScrollView } from "std-widgets.slint";
 import { Tokens } from "tokens.slint";
 import { Glyph, Icons } from "icons.slint";
 import { App, Phase, ResultRow, Scene } from "app-state.slint";
-import { Btn, IconBtn, TextField, StepBadge, Tag, VLine } from "widgets.slint";
+import { Btn, IconBtn, TextField, StepBadge, Tag } from "widgets.slint";
 
 export { AboutWindow } from "about.slint";
 export { HelpWindow } from "help.slint";
@@ -1045,74 +1045,66 @@ component StatusBar inherits Rectangle {
         width: 100%;
         height: 100%;
 
-            // 进度：拿不到真实进度时用扫过动画，不编造百分比
+        // 进度：轨道长度固定 104px。枚举候选时是固定 58%（设计稿里的那一段），
+        // 分批搜索时按「已处理 / 候选」填充，完成时整条成功色。
+        Rectangle {
+            width: 104px;
+            height: 4px;
+            border-radius: 999px;
+            background: Tokens.surface-3;
+            clip: true;
+
             Rectangle {
-                width: 104px;
-                height: 4px;
+                width: App.phase == Phase.idle || App.phase == Phase.failed ? 0px
+                    : App.phase == Phase.enumerating ? 60px
+                    : App.phase == Phase.done ? 104px
+                    : 104px * App.progress;
+                height: 100%;
                 border-radius: 999px;
-                background: Tokens.surface-3;
-                clip: true;
-
-                Rectangle {
-                    visible: App.phase == Phase.done;
-                    width: 100%;
-                    height: 100%;
-                    border-radius: 999px;
-                    background: Tokens.success;
-                }
-
-                Rectangle {
-                    visible: App.phase == Phase.searching;
-                    x: (parent.width - 42px) * App.sweep;
-                    width: 42px;
-                    height: 100%;
-                    border-radius: 999px;
-                    background: Tokens.primary;
-                }
+                visible: self.width > 0px;
+                background: App.phase == Phase.done ? Tokens.success : Tokens.primary;
             }
+        }
 
-        if App.phase == Phase.idle : Text {
-            text: "就绪 · 等待搜索";
+        // 相位槽
+        Text {
+            width: 52px;
+            text: App.phase == Phase.idle ? "就绪"
+                : App.phase == Phase.enumerating ? "扫描中"
+                : App.phase == Phase.searching ? "搜索中"
+                : App.phase == Phase.done ? "完成" : "出错";
+            color: App.phase == Phase.failed ? Tokens.danger : Tokens.muted;
+            font-family: Tokens.font-sans;
+            font-size: Tokens.text-2xs;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        // 计数槽：枚举时还没有分母，分批时是「已处理 / 候选」
+        Text {
+            width: 156px;
+            text: App.phase == Phase.idle ? "—"
+                : App.phase == Phase.enumerating ? "候选文件…"
+                : App.phase == Phase.searching ? "\{App.processed-files} / \{App.candidate-files}"
+                : App.phase == Phase.done && App.filtering ? "筛选后 \{App.visible-files} / \{App.file-count}"
+                : App.phase == Phase.done ? "命中文件 \{App.file-count}"
+                : "—";
             color: Tokens.muted;
             font-family: Tokens.font-sans;
             font-size: Tokens.text-2xs;
             vertical-alignment: center;
+            overflow: elide;
         }
 
-        if App.phase == Phase.searching : Text {
-            text: "搜索中 · 已命中 \{App.file-count} 个文件";
+        // 速度槽：拿不到值时用占位符，槽宽不变，不出现/消失
+        Text {
+            width: 76px;
+            text: App.speed-text == "" ? "—" : App.speed-text;
             color: Tokens.muted;
             font-family: Tokens.font-sans;
             font-size: Tokens.text-2xs;
             vertical-alignment: center;
-        }
-
-        if App.phase == Phase.done && App.filtering : Text {
-            text: "筛选后 \{App.visible-files} / \{App.file-count} 个文件";
-            color: Tokens.muted;
-            font-family: Tokens.font-sans;
-            font-size: Tokens.text-2xs;
-            vertical-alignment: center;
-        }
-
-        if App.phase == Phase.done && !App.filtering : HorizontalLayout {
-            spacing: 12px;
-            alignment: center;
-            Text {
-                text: "命中文件 \{App.file-count}";
-                color: Tokens.muted;
-                font-family: Tokens.font-sans;
-                font-size: Tokens.text-2xs;
-                vertical-alignment: center;
-            }
-            if App.speed-text != "" : VLine { height: 11px; }
-            if App.speed-text != "" : Text {
-                text: "扫描速度 \{App.speed-text}";
-                color: Tokens.muted;
-                font-family: Tokens.font-sans;
-                font-size: Tokens.text-2xs;
-                vertical-alignment: center;
-            }
+            overflow: elide;
         }
 
         Rectangle { horizontal-stretch: 1; }

@@ -118,18 +118,19 @@ impl Results {
         self.dirty = true;
     }
 
+    /// 分批搜索时每条查询各有一份 summary，所以是累加而不是覆盖。
     fn read_summary(&mut self, record: &Value) {
         if let Some(bytes) = record
             .pointer("/data/stats/bytes_searched")
             .and_then(Value::as_u64)
         {
-            self.bytes_searched = bytes;
+            self.bytes_searched += bytes;
         }
         if let Some(nanos) = record
             .pointer("/data/elapsed_total/nanos")
             .and_then(Value::as_u64)
         {
-            self.elapsed_secs = nanos as f64 / 1e9;
+            self.elapsed_secs += nanos as f64 / 1e9;
         }
     }
 
@@ -372,5 +373,16 @@ mod tests {
         );
         assert_eq!(results.bytes_searched, 4_000_000);
         assert!((results.elapsed_secs - 0.002).abs() < f64::EPSILON);
+
+        // 分批：每批一份 summary，累计成整次搜索的量
+        results.absorb(
+            r#"{"type":"summary","data":{"elapsed_total":{"nanos":1000000},"stats":{"bytes_searched":6000000}}}"#,
+        );
+        assert_eq!(results.bytes_searched, 10_000_000);
+        assert!((results.elapsed_secs - 0.003).abs() < f64::EPSILON);
+
+        results.clear();
+        assert_eq!(results.bytes_searched, 0, "新一轮从零开始累计");
+        assert_eq!(results.elapsed_secs, 0.0);
     }
 }

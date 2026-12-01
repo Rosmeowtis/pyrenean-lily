@@ -1,4 +1,5 @@
 mod app;
+mod plan;
 mod results;
 mod scenes;
 mod serve;

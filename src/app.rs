@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 
+use crate::plan::Plan;
 use crate::results::Results;
 use crate::scenes::{self, SceneDef};
 use crate::serve::{Event, Serve};
@@ -30,7 +31,13 @@ struct State {
     /// 场景编辑层正在编辑哪个场景；None = 新建
     editing: Option<usize>,
     phase: Phase,
-    sweep: f32,
+    /// 枚举阶段按行收集候选；其余时候是 None（正文直接进 results）
+    candidates: Option<Vec<String>>,
+    /// 本次搜索的分批计划；枚举还没结束时是 None
+    plan: Option<Plan>,
+    /// 分批查询要复用的查询词与模式
+    query: String,
+    regex: bool,
     last_rebuild: Instant,
 }
 
@@ -43,7 +50,10 @@ impl Default for State {
             filter: String::new(),
             editing: None,
             phase: Phase::Idle,
-            sweep: 0.0,
+            candidates: None,
+            plan: None,
+            query: String::new(),
+            regex: false,
             last_rebuild: Instant::now(),
         }
     }
@@ -253,7 +263,6 @@ impl Controller {
 
     fn tick(&self) {
         self.pump();
-        self.advance_sweep();
         self.rebuild_if_due();
     }
 
@@ -265,7 +274,13 @@ impl Controller {
             let Some(serve) = serve.as_ref() else { return };
             while let Some(event) = serve.try_next() {
                 match event {
-                    Event::Body(line) => self.state.borrow_mut().results.absorb(&line),
+                    Event::Body(line) => {
+                        let mut state = self.state.borrow_mut();
+                        match state.candidates.as_mut() {
+                            Some(list) => list.push(line),
+                            None => state.results.absorb(&line),
+                        }
+                    }
                     Event::Done { status, error } => {
                         finished = Some((status, error));
                         break;
@@ -284,19 +299,83 @@ impl Controller {
             return;
         }
         if let Some((status, error)) = finished {
-            self.finish(status, error);
+            self.answer(status, error);
         }
     }
 
-    fn advance_sweep(&self) {
-        let mut state = self.state.borrow_mut();
-        if state.phase != Phase::Searching {
+    /// 一条查询（枚举或某一批）的结束帧。引擎出错就整体失败；否则按当前阶段分派。
+    fn answer(&self, status: i32, error: Option<String>) {
+        if status == 2 {
+            self.finish(status, error);
             return;
         }
-        state.sweep = (state.sweep + 0.035) % 1.0;
-        let sweep = state.sweep;
-        drop(state);
-        self.g().set_sweep(sweep);
+        let candidates = self.state.borrow_mut().candidates.take();
+        match candidates {
+            Some(files) => self.start_batches(files),
+            None => self.finish_batch(),
+        }
+    }
+
+    /// 候选列表到手：算出进度分母，发出第一批。
+    fn start_batches(&self, files: Vec<String>) {
+        let plan = Plan::new(files);
+        let total = plan.total_files();
+        {
+            let mut state = self.state.borrow_mut();
+            state.phase = Phase::Searching;
+            state.plan = Some(plan);
+        }
+
+        let g = self.g();
+        g.set_phase(Phase::Searching);
+        g.set_candidate_files(i32::try_from(total).unwrap_or(i32::MAX));
+        g.set_processed_files(0);
+        g.set_progress(0.0);
+
+        if total == 0 {
+            self.finish(1, None);
+            self.set_query_error("没有候选文件：先加文件夹，或者勾选更多后缀".into());
+            return;
+        }
+        self.send_next_batch();
+    }
+
+    /// 一批搜完：推进进度，还有下一批就接着发，否则收尾。
+    fn finish_batch(&self) {
+        let (done, progress, finished) = {
+            let mut state = self.state.borrow_mut();
+            let Some(plan) = state.plan.as_mut() else { return };
+            plan.batch_finished();
+            let counts = (plan.done_files(), plan.progress(), plan.finished());
+            if counts.2 {
+                state.plan = None;
+            }
+            counts
+        };
+
+        let g = self.g();
+        g.set_processed_files(i32::try_from(done).unwrap_or(i32::MAX));
+        g.set_progress(progress);
+
+        if finished {
+            self.finish(0, None);
+        } else {
+            self.send_next_batch();
+        }
+    }
+
+    fn send_next_batch(&self) {
+        let argv = {
+            let mut state = self.state.borrow_mut();
+            let (query, regex) = (state.query.clone(), state.regex);
+            let Some(plan) = state.plan.as_mut() else { return };
+            plan.next_batch()
+                .map(|files| build_argv(&query, regex, &files))
+        };
+        let Some(argv) = argv else { return };
+        if let Err(err) = self.send_query(argv) {
+            self.fail(err);
+        }
     }
 
     fn rebuild_if_due(&self) {
@@ -327,25 +406,31 @@ impl Controller {
 
         let argv = {
             let state = self.state.borrow();
-            build_argv(&query, g.get_regex_mode(), &state.scenes, &folders)
+            build_list_argv(&state.scenes, &folders)
         };
 
         {
             let mut state = self.state.borrow_mut();
             state.results.clear();
             state.filter.clear();
-            state.phase = Phase::Searching;
-            state.sweep = 0.0;
+            state.phase = Phase::Enumerating;
+            state.candidates = Some(Vec::new());
+            state.plan = None;
+            state.query = query;
+            state.regex = g.get_regex_mode();
         }
 
         g.set_filter_text(Default::default());
         g.set_selected_row(-1);
         g.set_query_error(Default::default());
         g.set_speed_text(Default::default());
-        g.set_phase(Phase::Searching);
+        g.set_phase(Phase::Enumerating);
         g.set_file_count(0);
         g.set_hit_count(0);
         g.set_visible_files(0);
+        g.set_candidate_files(0);
+        g.set_processed_files(0);
+        g.set_progress(0.0);
         g.set_rows(ModelRc::new(VecModel::from(Vec::new())));
 
         if let Err(err) = self.send_query(argv) {
@@ -367,6 +452,8 @@ impl Controller {
         let speed = {
             let mut state = self.state.borrow_mut();
             state.phase = Phase::Done;
+            state.plan = None;
+            state.candidates = None;
             speed_label(state.results.bytes_searched, state.results.elapsed_secs)
         };
 
@@ -627,18 +714,26 @@ fn parse_args() -> (Vec<String>, String) {
     (folders, query)
 }
 
-fn build_argv(query: &str, regex: bool, scenes: &[SceneDef], folders: &[String]) -> Vec<String> {
-    let mut argv = vec!["--json".to_string()];
-    if !regex {
-        argv.push("--fixed-strings".to_string());
-    }
+/// 枚举候选：`--files` 走 rgx 自己的遍历，glob 与 ignore 规则和搜索时一致。
+fn build_list_argv(scenes: &[SceneDef], folders: &[String]) -> Vec<String> {
+    let mut argv = vec!["--files".to_string()];
     for glob in scenes::union_globs(scenes) {
         argv.push("--glob".to_string());
         argv.push(glob);
     }
+    argv.extend(folders.iter().cloned());
+    argv
+}
+
+/// 一批候选文件的查询：路径显式列出来，不再带 `--glob`。
+fn build_argv(query: &str, regex: bool, files: &[String]) -> Vec<String> {
+    let mut argv = vec!["--json".to_string()];
+    if !regex {
+        argv.push("--fixed-strings".to_string());
+    }
     argv.push("--regexp".to_string());
     argv.push(query.to_string());
-    argv.extend(folders.iter().cloned());
+    argv.extend(files.iter().cloned());
     argv
 }
 
