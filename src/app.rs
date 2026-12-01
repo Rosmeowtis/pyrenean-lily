@@ -409,6 +409,16 @@ impl Controller {
             build_list_argv(&state.scenes, &folders)
         };
 
+        // 上一轮还没答完就又搜：协议没有取消消息，收掉进程重来，
+        // 否则上一轮的正文会混进这一轮的候选列表。
+        let in_flight = {
+            let state = self.state.borrow();
+            state.plan.is_some() || state.candidates.is_some()
+        };
+        if in_flight {
+            *self.serve.borrow_mut() = None;
+        }
+
         {
             let mut state = self.state.borrow_mut();
             state.results.clear();
