@@ -2,6 +2,8 @@
 
 面向 `pyrenean-lily`（rgx-gui）的 stdio 通信约定。读完本文应能独立实现一个客户端，不需要再读 rgx 源码。
 
+**对应版本：`rgx` 0.1.11**（工作树 `22400de`，2026-11-26）。协议本身没有版本号字段，行为以这个版本为准；附录 A 的字节级 transcript 也是它跑出来的。换版本后重跑附录 A 的复现命令即可确认差异。
+
 依据的 rgx 源码：`src/main.rs` 中的 `fn serve`、`fn serve_end`、`fn run_query`、`fn fixup_args`，以及 `crates/rgx-core/src/djson`（解析器）。文中出现的行为都有对应实现；`--serve` 的长期语义见 `rgx/MANUAL.md` §9。
 
 ---
