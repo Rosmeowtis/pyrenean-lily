@@ -6,7 +6,7 @@
 
 ## 0. 一句话现状
 
-技术栈已定 **Slint**，项目名 **pyrenean-lily**，位置 `E:\rgx-projects\pyrenean-lily`（独立仓库，`git init` 过、`main` 尚无任何提交）。目录里目前只有脚手架空壳和一份 `rgx --serve` 协议规范文档，**界面代码、窗口设计稿都还没写**。`E:\rgx-projects\rgx` 未做任何修改，工作树干净。
+技术栈已定 **Slint**，项目名 **pyrenean-lily**，位置 `E:\rgx-projects\pyrenean-lily`（独立仓库）。已有内容：`docs/rgx-serve-protocol.md`（17KB 协议规范）、`docs/ui/v2/`（**三窗口界面设计稿，已定稿**）。**界面代码还没写**。`E:\rgx-projects\rgx` 未做任何修改，工作树干净。
 
 ---
 
@@ -14,13 +14,13 @@
 
 `rgx` 是一个 ripgrep 兼容的搜索 CLI，特点是能读进文件内部（PDF、Office、压缩包、3D 模型、数据库、邮件、媒体元数据……），输出同样是 `path:line:text`，退出码同样 0/1/2。目标是给它做一个原生桌面 GUI。
 
-界面形态沿用 rgy（同引擎的索引式搜索应用）的三栏模型：
+界面形态：**三个窗口**（主窗口 1280×800，见 §7）：
 
-1. **查询栏** —— 模式 + 路径 + 执行
-2. **结果列表** —— 主要显示 `path:line:text` 形式的命中
-3. **文件内命中预览** —— 选中某条命中后，看它所在的文件
+1. **主窗口** —— 左侧「配置」栏（目标文件夹 + 候选文件类型场景），右侧二次筛选栏 + 按文件分组的命中列表；顶部一次输入栏，底部状态栏。
+2. **关于窗口** —— 版本信息、许可（`MIT OR Apache-2.0`）、Slint 归属（`AboutSlint`）。
+3. **帮助窗口** —— rgx 搜索语法、文件类型与场景说明、正则入门与常用示例。
 
-原始计划里还有一步**前端设计**（确定需要几个窗口、几个标签页、每个界面长什么样），这一步**尚未产出**。当时的建议是：用**单个自包含 HTML 线框稿**（浏览器打开、几屏并排、假数据）+ 一页 IA 清单，不要上 Figma。这条建议仍然有效。
+早先 rgy 式的「查询栏 / 结果列表 / 文件内预览」三栏模型已作废，`docs/ui/wireframe.html` 是那一版的线框稿，**只作历史保留，不要照着写**。关键变化：**应用内不做文件预览**，双击命中直接用系统默认程序打开文件。
 
 ---
 
@@ -39,7 +39,7 @@
 **许可证附带的一项硬义务**：Slint Royalty-free 2.0 第 2 条要求归属——满足其一即可：
 (a) 在可从顶级菜单打开的 About 对话框里放 `AboutSlint` 组件；或
 (b) 在公开下载页放 "Made with Slint" 徽章。
-当前方案选 (a)：界面里有一个 About 入口，里面放 `AboutSlint`。**这条不能省。**
+当前方案选 (a)：**关于窗口**里留了 `AboutSlint` 的位置（设计稿 W2 的「界面由 Slint 构建」块）。**这条不能省。**
 
 ---
 
@@ -74,7 +74,7 @@ cpui 已经在本机验证过能编译（`cargo build -p cpui --example hello`�
 - 版本 1.19.1，MSRV 1.95，edition 2024。
 - 许可表达式：`GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0`。
 - RF 2.0 的边界（原文要点）：只授权用于 Desktop / Mobile / Web **Application**；不得单独分发 Slint 本身；不得用于嵌入式系统；不得让应用暴露 Slint 的 API；不得移除许可声明；**必须做第 2 条的归属**。
-- 内置控件够用：`ListView`（虚拟列表）、`LineEdit`、`ScrollView`、`AboutSlint`、`HorizontalLayout/VerticalLayout`；`horizontal-stretch` 做比例分栏；**没有内置可拖动分隔条**，不要自造 splitter。
+- 内置控件够用：`ListView`（虚拟列表）、`LineEdit`、`ScrollView`、`CheckBox`、`AboutSlint`、`HorizontalLayout/VerticalLayout`；`horizontal-stretch` 做比例分栏；**没有内置可拖动分隔条**，不要自造 splitter；**没有 TreeView**（结果区要自己扁平化，见 §7）。
 
 ### 本机环境
 
@@ -87,13 +87,18 @@ cpui 已经在本机验证过能编译（`cargo build -p cpui --example hello`�
 
 ```
 E:\rgx-projects\
-├── handoff.md                     ← 本文件
 ├── rgx\                           ← 别人维护的引擎仓库，未改动，git status 干净
-└── pyrenean-lily\                 ← 我们的项目，git init 过，main 无提交、无 remote
+└── pyrenean-lily\                 ← 我们的项目（独立仓库）
     ├── Cargo.toml                 ← name/version 0.1.0、edition 2024、[dependencies] 还是空的
     ├── src\main.rs                ← 仅 println!("Hello, world!")
     ├── docs\rgx-serve-protocol.md ← 17KB，rgx --serve 的权威客户端规范
-    └── .gitignore                 ← /target
+    ├── docs\ui\wireframe.html     ← 上一版单窗口线框稿，**已作废**，只作历史保留
+    └── docs\ui\v2\                ← 三窗口界面设计稿（已定稿，见 §7）
+        ├── tokens.css             ← 设计变量：颜色 / 字号 / 间距 / 圆角 / 阴影 / 动效
+        ├── app.css                ← 窗口外壳、按钮、输入框、小窗口对话框
+        ├── main.html              ← W1 主窗口，7 个状态（有结果 / 未搜索 / 搜索中 / 二次筛选 / 右键菜单 / 编辑场景 / 出错）
+        ├── about.html             ← W2 关于窗口
+        └── help.html              ← W3 帮助窗口
 ```
 
 说明：上一轮曾在 `rgx/crates/rgx-gui` 写过 3 个草稿文件（Cargo.toml、build.rs、ui/app.slint），按"不要放进 rgx"的要求已删除，rgx 树恢复干净。
@@ -102,41 +107,57 @@ E:\rgx-projects\
 
 ## 6. 下一步（建议顺序）
 
-1. **前端设计产物**（尚未做）：一页 IA 清单 + 一个自包含 HTML 线框稿。建议覆盖三屏：主窗口（空态）/ 搜索中（结果流入）/ 选中命中（预览展开），外加 About 模态。先给你过一遍再写 Slint。
-2. `pyrenean-lily/Cargo.toml` 加依赖：`slint = "1.19"`、`serde_json = "1"`、`[build-dependencies] slint-build = "1.19"`；补 `license = "MIT OR Apache-2.0"`、`readme`、`repository`、`description`。
-3. 加 `build.rs`（`slint_build::compile("ui/app.slint")`）和 `ui/app.slint`（按 §7 草案）。
-4. `src/main.rs`：窗口 + 模型 + 按 `docs/rgx-serve-protocol.md` 实现长驻 `rgx --serve` 客户端。查询串行；新查询 = 杀掉旧进程重开（协议没有取消消息）。跨线程回 UI 用 `std::sync::mpsc` + `slint::Timer` 定时（60ms）抽取入模型，避免 `Rc`/`Send` 的坑。
-5. 验收四件事：10 万行虚拟列表滚动、中文输入法在查询栏可用、`SLINT_BACKEND=winit-software` 能起窗口、命中片段行内高亮。
-6. `git add` + 首个 commit（工作区 `~/.dsh/AGENTS.md` 要求每轮改动一个 commit；子代理必须显式指定 provider + model）。
+1. **照设计稿写 Slint**（设计稿已完成，见 §7）：`pyrenean-lily/Cargo.toml` 加依赖 `slint = "1.19"`、`serde_json = "1"`、`[build-dependencies] slint-build = "1.19"`；补 `license = "MIT OR Apache-2.0"`、`readme`、`repository`、`description`。
+2. 加 `build.rs`（`slint_build::compile("ui/app.slint")`）和 `ui/*.slint`：主窗口、关于窗口、帮助窗口（三个 `export component`，各自 `Window`）。
+3. `src/main.rs`：按 `docs/rgx-serve-protocol.md` 实现长驻 `rgx --serve` 客户端。查询串行；新查询 = 杀掉旧进程重开（协议没有取消消息）。跨线程回 UI 用 `std::sync::mpsc` + `slint::Timer` 定时（60ms）抽取入模型，避免 `Rc`/`Send` 的坑。
+4. 结果区按文件分组：模型里存扁平化的「可见行」数组（文件头行 / 命中行），展开折叠 = 重建数组，`ListView` 只渲染屏幕内的行。
+5. 交互与系统集成：双击命中 → 默认程序打开（Windows `cmd /c start "" <path>` 或 `ShellExecuteW`）；右键菜单三项（打开 / 在资源管理器中显示 / 复制路径）；添加文件夹用 Slint 之外的系统对话框（如 `rfd`，需评估依赖）。
+6. 验收：10 万行虚拟列表滚动、中文输入法在输入框可用、`SLINT_BACKEND=winit-software` 能起窗口、命中行内高亮、二次筛选即时生效。
+7. `git add` + commit（工作区 `~/.dsh/AGENTS.md` 要求每轮改动一个 commit；子代理必须显式指定 provider + model）。
 
 ---
 
-## 7. 界面草案（草稿文件已删，设计保留在这里）
+## 7. 界面设计（已定稿：`docs/ui/v2/`）
 
-布局（`VerticalLayout`）：
+设计稿是静态 HTML，浏览器打开 `main.html` 就能看：顶栏「帮助 / 关于」可跳到另外两屏，`main.html?state=...` 切状态。风格是**专业科技**（冷灰蓝、信息密度高、数字用等宽），所有颜色 / 字号 / 圆角都来自 `tokens.css`。
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│ [pattern            ] [path            ] [Search] [About]     │  查询栏
-├───────────────────────────────┬──────────────────────────────┤
-│ path:line: text               │ 预览标题（路径 + 行号）        │
-│ path:line: text   ← 选中行     │ >   12  //! - Adapters ...    │  结果 3 : 预览 4
-│ path:line: text               │     13  ...                   │
-├───────────────────────────────┴──────────────────────────────┤
-│ status：搜索中… / 命中 1234 条 / 无命中 / 出错信息             │  状态栏 24px
-└──────────────────────────────────────────────────────────────┘
-```
+### W1 主窗口（1280×800，可缩放）
 
-要点：
+| 区 | 内容 | 要点 |
+|---|---|---|
+| 标题栏 40px | 应用名 + `rgx 桌面搜索`；右侧「帮助 F1」「关于」 | Windows 的窗口按钮由系统画在右上角 138×32，标题栏右侧留 150px 空位 |
+| 一次输入栏 | 输入框（按**文件内容**搜索）+「普通 / 正则」模式切换 + 「搜索」按钮 | 模式切换贴在输入框右端；回车即搜；模式切换不清空输入 |
+| 配置栏 324px（左，可滚动） | **① 目标文件夹**：已添加目录列表（每行可移除）+「添加文件夹」；**② 候选文件类型**：场景卡片（Office / 编程 / 自定义），卡片内是后缀标签；「添加自定义场景」；底部 sticky 汇总「已选 N 个场景 · 合并去重后 M 种后缀」 | 只搜索已添加的文件夹及其子文件夹；场景可多选，选中后按后缀**取并集去重**；不在场景里的文件直接跳过 |
+| 二次筛选栏 44px（右） | 按**文件名**筛选的输入框 + 结果计数 +「全部展开」「全部折叠」 | 只在已搜出的一级结果里过滤，不重新扫描磁盘；空态 / 出错时整行隐藏 |
+| 结果列表（右，可滚动） | **二级可折叠列表**：一级 = 文件绝对路径（目录暗、文件名亮）+ 命中数徽标，容器命中另有「容器 · docx」标签；二级 = 命中行（等宽字体、行号右对齐、关键词琥珀色强调） | 交互见下 |
+| 状态栏 28px | 左：进度条 + 命中文件数 + 扫描速度（MB/s）<br>右：rgx 状态 | 正常 = 绿点 + `rgx 0.1.11 · 178 种格式`；异常 = 红点 + **红色报错原文**。搜索中进度条走主色脉动，完成后整条绿色 |
+| 场景编辑框（弹层） | 场景名称 + 筛选条件（后缀，逗号或空格分隔）+ 取消 / 保存场景 | 从「添加自定义场景」或场景卡片上的铅笔打开；`*` 表示所有类型 |
 
-- 结果行文案直接是 `"{path}:{line}: {text}"`（与 CLI 输出同形），`font-family: "Consolas"`、13px、**固定行高 22px**、`overflow: elide`、选中底色 `#dbeafe`。
-- `ListView` 只构建屏幕内的行，模型可放整块磁盘的命中。
-- 窗口属性：`hits: [Hit]`、`query`、`scope`（默认 `"."`）、`status`、`preview-title`、`preview-text`、`show-about`、`selected`；`Hit { path: string, line: int, text: string }`。
-- 回调：`run(string, string)`（模式 + 路径）、`selected(int)`。
-- 预览逻辑：读文件前 ~512 KiB，取命中行 ±25 行，逐行加行号，命中行前面标 `>`；若 `path` 含 `!`（`container!member`，命中在容器内部），显示"容器成员暂不预览原始字节"而不是报错。
-- 分栏比例 `horizontal-stretch: 3 / 4`（Slint 没有可拖动分隔条，先不做）。
-- About 覆盖层里放 `AboutSlint`（许可义务）+ 一行说明：rgx 与界面 Apache-2.0，Slint 以 RF 2.0 使用。
-- 界面文案目前草案是**英文**（rgx 仓库要求英文散文；本项目已独立，可自由选，想换中文是一处改动）。
+**结果项的三种操作（必须都实现）**：
+
+- **单击** —— 选中该命中：整行主色浅染 + 左侧 2px 主色条；同时该行内的关键词换成**更深一档的琥珀色**。两处高亮**必须不同色**（底座是蓝，关键词是琥珀），这是区分「你选了哪行」和「为什么这行命中」的唯一手段。
+- **双击**（行内任意位置，文件名部分和命中行部分都算）—— 用**系统默认程序**打开对应文件。
+- **右键** —— 上下文菜单，三项：用默认程序打开 / 在资源管理器中显示 / 复制路径。
+
+### W2 关于窗口（560×520）
+
+图标 + 名称 + 版本徽标；六行元信息：引擎（rgx 0.1.11 · 子进程）、界面（Slint 1.19.1）、协议（rgx-serve v1 · stdio JSON Lines）、构建（日期 · rustc · 目标三元组）、许可（MIT OR Apache-2.0）、版权。下面一块 **Slint 归属**（`AboutSlint` 的落点，许可义务，不能省），再下面三个链接（帮助 / rgx 协议文档 / 第三方许可）和「复制版本信息」「关闭」。
+
+### W3 帮助窗口（980×700）
+
+左侧导航（快速上手 / 搜索语法 / 文件类型与场景 / 正则入门 / 常用示例），右侧滚动文档：二次筛选、容器命中 `file!member`、场景合并去重规则、正则元字符表（`.` `\d` `\w` `[abc]` `*` `+` `?` `{2,4}` `^` `$` `( )` `|` `\b`）、常用示例（邮箱 / 日期 / TODO / 空行 / 中文 / 合同编号 / 金额）。
+
+### 主窗口的状态（设计稿里都有，对应真实数据流）
+
+`default` 有结果（含一条选中命中）· `empty` 尚未搜索（空态三步引导）· `searching` 搜索中（扫描行 + 脉动进度条）· `filter` 二次筛选（只剩匹配文件名）· `menu` 右键菜单 · `scene` 编辑场景（弹层）· `error` rgx 启动失败（红色报错原文 + 重新检测）。
+
+### 落地到 Slint 时注意
+
+- 结果区是**二级可折叠树**，Slint 没有 TreeView：一个 `ListView` 放「扁平化的可见行」，行模型用 `struct Row { kind, path, line, text, count, expanded, selected }`，展开折叠 = 重建数组。10 万行仍只渲染屏幕内的行。
+- 关键词高亮在 Slint 里靠 `Text` 的多个片段或 `styled-text` 拼，不能在单段字符串里加标记；选中态的强调色要跟着 `selected` 变。
+- 右键菜单用 `PopupWindow` 或自绘浮层；文件夹选择要走系统对话框；复制路径用 `arboard` 或 `clipboard-win`（依赖要过一遍）。
+- 字体：正文 `"Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI"`；路径与命中行 `"Cascadia Mono", Consolas`；正文 13px、行高 22–26px、圆角 6–8px。
+- 扫描速度 / 进度：serve 协议的 `stats` 里有没有这些数要先对着协议确认；没有就只能按已读字节数估算，达不到就做成「已收 N 处命中」的不确定进度条。
 
 ---
 
@@ -146,4 +167,8 @@ E:\rgx-projects\
 - **中文输入法**：查询栏用 `LineEdit`，IME 在 Slint 里支持但要实测（候选窗位置、上屏）。
 - **构建网络**：首次拉 Slint 依赖树较大，rsproxy 偶发 504，重试；不要改用户的 cargo 配置。
 - **备选栈**：cpui（见 §3），切换点只在 UI crate 内部。
-- **设计未定项**：是否需要多标签页（多查询并存）、设置窗口、图标与主题、结果按文件分组还是按行平铺（当前是按行平铺）。
+- **进度与扫描速度的数据来源**：协议是否提供实时统计未确认（见 §7 最后一条）。
+- **主题**：设计稿只做了浅色；深色可等 `tokens.css` 里补一组变量再照着做。
+- **停止搜索**：协议没有取消消息，只能杀进程重开；设计稿这一版没有「停止」按钮，要不要加待定。
+- **多标签页（多查询并存）**：v1 不做。
+- **帮助窗口的内容版本**：178 种格式、语法表是否随 rgx 版本动态生成，还是随应用发布静态带上，待定。

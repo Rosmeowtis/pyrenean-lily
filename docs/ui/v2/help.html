@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="dsh-design" content="desktop windows">
+<title>帮助 · pyrenean-lily</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<style>
+  .dialogwin.help { width: 980px; height: 700px; }
+  .help-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
+
+  .nav { border-right: 1px solid var(--color-line); background: var(--color-surface-2); padding: 12px 8px; overflow: auto; }
+  .nav a {
+    display: block; padding: 7px 10px; border-radius: var(--radius-sm);
+    font-size: var(--text-md); color: var(--color-muted); text-decoration: none;
+    border-left: 2px solid transparent;
+  }
+  .nav a:hover { background: var(--color-surface-3); color: var(--color-text); text-decoration: none; }
+  .nav a.on { background: var(--color-primary-soft); color: var(--color-primary); font-weight: 600; border-left-color: var(--color-primary); }
+  .nav .grp { padding: 12px 10px 4px; font-size: var(--text-2xs); letter-spacing: .8px; color: var(--color-muted); }
+
+  .doc { overflow: auto; padding: 18px 28px 40px; }
+  .doc section { margin-bottom: 28px; }
+  .doc h2 {
+    margin: 0 0 10px; font-size: var(--text-lg); font-weight: 600;
+    padding-bottom: 7px; border-bottom: 1px solid var(--color-line);
+  }
+  .doc h3 { margin: 16px 0 6px; font-size: var(--text-md); font-weight: 600; }
+  .doc p { margin: 6px 0 10px; max-width: 44em; line-height: 1.7; }
+  .doc ul, .doc ol { margin: 6px 0 12px; padding-left: 20px; line-height: 1.75; }
+  .doc li { margin: 3px 0; }
+  .doc code {
+    font-family: var(--font-mono); font-size: var(--text-sm);
+    background: var(--color-surface-2); border: 1px solid var(--color-line);
+    border-radius: var(--radius-xs); padding: 0 4px; white-space: nowrap;
+  }
+  .muted { color: var(--color-muted); }
+
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: var(--text-md); }
+  th {
+    text-align: left; font-weight: 600; font-size: var(--text-xs); color: var(--color-muted);
+    background: var(--color-surface-2); padding: 7px 10px; border-bottom: 1px solid var(--color-line);
+  }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--color-line); vertical-align: top; }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.c1 { font-family: var(--font-mono); font-size: var(--text-sm); white-space: nowrap; color: var(--color-primary); }
+  td.c2 { color: var(--color-text); }
+  td.c3 { font-family: var(--font-mono); font-size: var(--text-sm); white-space: nowrap; color: var(--color-muted); }
+
+  .callout {
+    display: flex; gap: 10px; margin: 12px 0; padding: 10px 12px;
+    border-radius: var(--radius-sm); background: var(--color-accent-soft);
+    color: var(--color-accent-ink); font-size: var(--text-md); line-height: 1.65;
+  }
+  .callout svg { width: 15px; height: 15px; flex: none; margin-top: 2px; }
+
+  .steps { margin: 4px 0 12px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  .steps li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.65; }
+  .num {
+    width: 20px; height: 20px; flex: none; margin-top: 1px; border-radius: var(--radius-full);
+    background: var(--color-primary-soft); color: var(--color-primary);
+    font: 600 11px/20px var(--font-mono); text-align: center;
+  }
+</style>
+</head>
+<body>
+<div class="desktop">
+  <div class="dialogwin help">
+    <header class="titlebar">
+      <span class="brand">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.4a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.3 1-1.3 2"/><path d="M12 17.2h.01"/>
+        </svg>
+        <span>帮助</span>
+        <span class="brand-sub">搜索语法 · 文件类型 · 正则入门</span>
+      </span>
+      <div class="wincontrol"><i>—</i><i>▢</i><i class="close">✕</i></div>
+    </header>
+
+    <div class="help-body">
+      <nav class="nav">
+        <div class="grp">入门</div>
+        <a class="on" href="#start">快速上手</a>
+        <a href="#syntax">搜索语法</a>
+        <a href="#types">文件类型与场景</a>
+        <div class="grp">正则</div>
+        <a href="#regex">正则入门</a>
+        <a href="#examples">常用示例</a>
+      </nav>
+
+      <div class="doc">
+        <section id="start">
+          <h2>快速上手</h2>
+          <ol class="steps">
+            <li><span class="num">1</span><span>在左侧「目标文件夹」里添加要搜索的目录。只有这些目录（含子目录）里的文件会被打开。</span></li>
+            <li><span class="num">2</span><span>在左侧「候选文件类型」勾选场景 —— Office、编程、或自己建的场景，勾多个时按后缀合并去重。</span></li>
+            <li><span class="num">3</span><span>在顶部输入框输入关键词，按 <kbd>Enter</kbd> 或点「搜索」。结果按文件分组，单击高亮命中行，双击用默认程序打开文件，右键还有「在资源管理器中显示」「复制路径」。</span></li>
+          </ol>
+          <p class="muted">刚打开还没有结果时，右侧是空态提示；搜索过程中状态栏左侧的进度条和扫描速度会实时变化。</p>
+        </section>
+
+        <section id="syntax">
+          <h2>搜索语法</h2>
+          <h3>两种匹配模式</h3>
+          <table>
+            <thead><tr><th style="width:110px">模式</th><th>规则</th><th style="width:210px">例子</th></tr></thead>
+            <tbody>
+              <tr><td class="c1">普通</td><td>按字面量匹配，特殊字符不用转义。默认就是这个模式。</td><td class="c3">2026-Q3 报告</td></tr>
+              <tr><td class="c1">正则</td><td>按 Rust regex 语法匹配（与 ripgrep 同源）。</td><td class="c3">\d{4}-Q[1-4]</td></tr>
+            </tbody>
+          </table>
+          <p>模式用输入框右侧的「普通 / 正则」切换，切换不会清空已输入的内容。</p>
+
+          <h3>二次筛选</h3>
+          <p>结果上方的筛选框只在已经搜出来的结果里按<strong>文件名</strong>再过滤一遍，不会重新扫描磁盘。适合从几十个文件里挑出关注的那几个；清空后结果全部回来。</p>
+
+          <h3>容器内部的命中</h3>
+          <p>rgx 能读进压缩包、PDF、Office、邮件、数据库。命中在容器内部时，结果里的文件路径后面带「容器」标签，行号是该成员内部的序号 —— 双击仍然会用默认程序打开外层文件。</p>
+
+          <h3>范围与性能</h3>
+          <ul>
+            <li>扫描的目录范围 = 已添加的文件夹及其全部子文件夹。</li>
+            <li>文件类型范围 = 已勾选场景的后缀并集，不在里面的文件直接跳过，这是它比全盘通配快的原因。</li>
+            <li>状态栏右侧显示引擎版本；引擎异常时那里会变成红色的报错文字。</li>
+          </ul>
+        </section>
+
+        <section id="types">
+          <h2>文件类型与场景</h2>
+          <p>候选文件类型按场景分类，场景可以多选，选中后把各自的后缀取并集、去掉重复项。</p>
+          <table>
+            <thead><tr><th style="width:130px">场景</th><th>包含的后缀</th><th style="width:96px">可否编辑</th></tr></thead>
+            <tbody>
+              <tr><td class="c2"><strong>Office 场景</strong></td><td class="c3">doc docx xls xlsx ppt pptx pdf</td><td>否</td></tr>
+              <tr><td class="c2"><strong>编程场景</strong></td><td class="c3">rs py ts js go java md markdown log …</td><td>否</td></tr>
+              <tr><td class="c2"><strong>自定义场景</strong></td><td>自己填写的后缀清单，可以建多个</td><td>是</td></tr>
+            </tbody>
+          </table>
+          <h3>新建和编辑自定义场景</h3>
+          <p>点「添加自定义场景」弹出场景编辑框，填两件事：场景名称、筛选条件（后缀用逗号或空格分隔）。保存后它出现在左侧的自定义场景里；点场景名右边的铅笔可以再改。</p>
+          <div class="callout">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
+            <span>重复的后缀只算一次：同时勾了 Office 和一个包含 <code>docx</code> 的自定义场景，去重后 <code>docx</code> 仍然只出现一次。</span>
+          </div>
+        </section>
+
+        <section id="regex">
+          <h2>正则入门</h2>
+          <p>切到「正则」模式后，下面这些字符就有了特殊含义。想匹配它们本身，前面加一个反斜杠：<code>\.</code> 匹配真正的点。</p>
+          <table>
+            <thead><tr><th style="width:110px">写法</th><th>含义</th><th style="width:200px">匹配例子</th></tr></thead>
+            <tbody>
+              <tr><td class="c1">.</td><td>任意一个字符</td><td class="c3">a.c → abc</td></tr>
+              <tr><td class="c1">\d</td><td>一个数字，等价于 [0-9]</td><td class="c3">\d{4} → 2026</td></tr>
+              <tr><td class="c1">\w</td><td>字母、数字、下划线</td><td class="c3">\w+ → adapter</td></tr>
+              <tr><td class="c1">\s</td><td>一个空白（空格、制表符）</td><td class="c3">a\sb → a b</td></tr>
+              <tr><td class="c1">[abc]</td><td>方括号里任意一个字符</td><td class="c3">[Qq]3 → Q3</td></tr>
+              <tr><td class="c1">[^abc]</td><td>不在方括号里的任意字符</td><td class="c3">[^0-9]</td></tr>
+              <tr><td class="c1">*</td><td>前面的东西出现 0 次或多次</td><td class="c3">ab* → a、ab、abb</td></tr>
+              <tr><td class="c1">+</td><td>前面的东西出现 1 次或多次</td><td class="c3">ab+ → ab、abb</td></tr>
+              <tr><td class="c1">?</td><td>前面的东西出现 0 次或 1 次</td><td class="c3">colou?r</td></tr>
+              <tr><td class="c1">{2,4}</td><td>前面的东西出现 2 到 4 次</td><td class="c3">\d{2,4}</td></tr>
+              <tr><td class="c1">^</td><td>一行的开头</td><td class="c3">^fn </td></tr>
+              <tr><td class="c1">$</td><td>一行的结尾</td><td class="c3">;$</td></tr>
+              <tr><td class="c1">( )</td><td>分组，可以整体加量词</td><td class="c3">(ab)+\b</td></tr>
+              <tr><td class="c1">|</td><td>或：两边任意一个</td><td class="c3">TODO|FIXME</td></tr>
+              <tr><td class="c1">\b</td><td>词边界，避免命中半个单词</td><td class="c3">\badapter\b</td></tr>
+            </tbody>
+          </table>
+          <h3>三条好用的经验</h3>
+          <ul>
+            <li><strong>先宽后窄</strong>：先用普通模式搜关键词确认找得到，再换成正则收紧。</li>
+            <li><strong>量词别贪婪过头</strong>：<code>.*</code> 会一路吃到行尾；需要中间停下来时用 <code>.*?</code>。</li>
+            <li><strong>包上词边界</strong>：搜 <code>adapter</code> 会把 <code>adapters</code>、<code>adapter_chain</code> 一起捞出来，只要整词就写 <code>\badapter\b</code>。</li>
+          </ul>
+        </section>
+
+        <section id="examples">
+          <h2>常用示例</h2>
+          <p>直接复制到输入框，切到正则模式即可用。</p>
+          <table>
+            <thead><tr><th style="width:150px">要找什么</th><th>写法</th></tr></thead>
+            <tbody>
+              <tr><td class="c2">邮箱地址</td><td class="c1">[\w.+-]+@[\w-]+\.[\w.]+</td></tr>
+              <tr><td class="c2">日期（年-月-日）</td><td class="c1">\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])</td></tr>
+              <tr><td class="c2">待办标记</td><td class="c1">\b(TODO|FIXME|HACK)\b</td></tr>
+              <tr><td class="c2">空白行</td><td class="c1">^\s*$</td></tr>
+              <tr><td class="c2">中文字符</td><td class="c1">[\x{4e00}-\x{9fa5}]+</td></tr>
+              <tr><td class="c2">合同编号</td><td class="c1">HT-\d{4}-[A-Z]{2}\d{3}</td></tr>
+              <tr><td class="c2">金额（万元）</td><td class="c1">\d+(\.\d+)?\s*万元</td></tr>
+            </tbody>
+          </table>
+          <p class="muted">正则写错时不会执行，错误信息会显示在状态栏右侧。</p>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

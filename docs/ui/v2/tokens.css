@@ -1,0 +1,79 @@
+/* pyrenean-lily · 设计变量（专业科技：冷灰蓝、信息密、数字清楚）
+   三个窗口共用；换风格只改这里。 */
+:root {
+  /* 颜色：按角色定义 */
+  --color-bg: #f5f7fb;            /* 窗口底、桌面背景 */
+  --color-surface: #ffffff;       /* 主区、对话框 */
+  --color-surface-2: #eef2f8;     /* 配置栏、分组底 */
+  --color-surface-3: #e4eaf4;     /* 输入框内嵌底、命中计数底 */
+  --color-text: #0f172a;          /* 正文 */
+  --color-muted: #55657d;         /* 次要文字（≥4.5:1） */
+  --color-faint: #6d7c94;         /* 行号、单位 */
+  --color-line: #e2e8f0;          /* 分隔线 */
+  --color-line-strong: #c9d3e2;   /* 输入框、控件描边 */
+  --color-primary: #2457f5;       /* 主色：主按钮、选中、链接 */
+  --color-primary-ink: #ffffff;   /* 主色上的文字 */
+  --color-primary-soft: #e8eefe;  /* 主色浅染底：选中行、勾选中的标签 */
+  --color-primary-line: #b9cafc;
+  --color-accent: #0f8f8e;        /* 点睛色：容器命中、扩展名 */
+  --color-accent-ink: #0b6b6a;    /* 点睛色上的文字（白底 5.6:1） */
+  --color-accent-soft: #e2f4f3;
+  --color-success: #16794f;
+  --color-danger: #b3261e;        /* 出错文字（白底 5.1:1） */
+  --color-danger-soft: #fdecea;
+  /* 关键词强调色：和选中行底色必须不同 */
+  --color-mark: #ffe9a8;
+  --color-mark-ink: #3b2a00;
+  --color-mark-strong: #ffc94a;
+  --color-mark-strong-ink: #2a1d00;
+
+  /* 字体 */
+  --font-sans: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, "JetBrains Mono", ui-monospace, monospace;
+
+  /* 字号阶梯 */
+  --text-2xs: 11px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --text-xl: 18px;
+  --text-2xl: 22px;
+
+  /* 间距 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* 圆角 */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 999px;
+
+  /* 阴影 */
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / .06), 0 2px 6px rgb(15 23 42 / .04);
+  --shadow-md: 0 4px 12px rgb(15 23 42 / .08), 0 12px 28px rgb(15 23 42 / .08);
+  --shadow-lg: 0 2px 6px rgb(15 23 42 / .06), 0 24px 56px -12px rgb(15 23 42 / .28);
+
+  /* 动效三档 */
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-sheet: 320ms;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --ease-sheet: cubic-bezier(.32, .72, 0, 1);
+
+  /* 布局常量 */
+  --titlebar-h: 40px;
+  --statusbar-h: 28px;
+  --config-w: 324px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur: 0ms; --dur-sheet: 0ms; }
+}

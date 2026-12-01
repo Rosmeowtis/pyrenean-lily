@@ -1,0 +1,14 @@
+{
+  "screens": {
+    "main.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    }
+  },
+  "devices": [
+    "1280x800"
+  ],
+  "format": "dsh-design-studio/page-settings@1"
+}

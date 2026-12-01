@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="dsh-design" content="desktop windows">
+<title>关于 · pyrenean-lily</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<style>
+  .dialogwin.about { width: 560px; }
+  .about-body { display: flex; flex-direction: column; gap: 16px; padding: 20px 20px 0; }
+
+  .head { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 46px; height: 46px; flex: none; display: grid; place-items: center;
+    border-radius: var(--radius-md); background: var(--color-primary-soft); color: var(--color-primary);
+  }
+  .logo svg { width: 26px; height: 26px; }
+  .head h1 { margin: 0; font-size: var(--text-xl); font-weight: 600; letter-spacing: .1px; }
+  .head p { margin: 2px 0 0; font-size: var(--text-sm); color: var(--color-muted); }
+  .ver {
+    margin-left: auto; align-self: flex-start; font-family: var(--font-mono); font-size: var(--text-sm);
+    color: var(--color-primary); background: var(--color-primary-soft);
+    padding: 2px 8px; border-radius: var(--radius-full); font-variant-numeric: tabular-nums;
+  }
+
+  .meta { margin: 0; display: grid; grid-template-columns: 76px 1fr; gap: 8px 14px; font-size: var(--text-md); }
+  .meta dt { color: var(--color-muted); font-size: var(--text-sm); padding-top: 1px; }
+  .meta dd { margin: 0; }
+  .meta dd.mono { font-family: var(--font-mono); font-size: var(--text-sm); }
+  .meta .k { color: var(--color-muted); }
+
+  .attrib {
+    border: 1px dashed var(--color-line-strong); border-radius: var(--radius-md);
+    background: var(--color-surface-2); padding: 12px 14px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .attrib .slint {
+    width: 34px; height: 34px; flex: none; display: grid; place-items: center;
+    border-radius: var(--radius-sm); background: var(--color-surface);
+    border: 1px solid var(--color-line); font: 700 15px/1 var(--font-mono); color: var(--color-accent-ink);
+  }
+  .attrib b { font-size: var(--text-md); font-weight: 600; }
+  .attrib p { margin: 2px 0 0; font-size: var(--text-sm); color: var(--color-muted); line-height: 1.55; }
+
+  .links { display: flex; gap: 16px; font-size: var(--text-sm); }
+  .links a { display: inline-flex; align-items: center; min-height: 24px; }
+  .foot { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 20px 18px; }
+</style>
+</head>
+<body>
+<div class="desktop">
+  <div class="dialogwin about">
+    <header class="titlebar">
+      <span class="brand">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/><path d="M8 10.5h5"/>
+        </svg>
+        <span>关于 pyrenean-lily</span>
+      </span>
+      <div class="wincontrol"><i>—</i><i>▢</i><i class="close">✕</i></div>
+    </header>
+
+    <div class="about-body">
+      <div class="head">
+        <span class="logo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/><path d="M8 10.5h5"/>
+          </svg>
+        </span>
+        <div>
+          <h1>pyrenean-lily</h1>
+          <p>rgx 的桌面搜索界面</p>
+        </div>
+        <span class="ver">0.1.0</span>
+      </div>
+
+      <dl class="meta">
+        <dt>引擎</dt>
+        <dd>rgx 0.1.11 <span class="k">· 子进程 rgx --serve</span></dd>
+        <dt>界面</dt>
+        <dd>Slint 1.19.1 <span class="k">· 支持无 GPU 的软件渲染</span></dd>
+        <dt>协议</dt>
+        <dd class="mono">rgx-serve v1 · stdio JSON Lines</dd>
+        <dt>构建</dt>
+        <dd class="mono">2026-12-01 · rustc 1.97.1 · windows-x64</dd>
+        <dt>许可</dt>
+        <dd>MIT OR Apache-2.0</dd>
+        <dt>版权</dt>
+        <dd>© 2026 pyrenean-lily contributors</dd>
+      </dl>
+
+      <div class="attrib">
+        <span class="slint">S</span>
+        <div>
+          <b>界面由 Slint 构建</b>
+          <p>Slint 以 Royalty-free 2.0 授权使用；此处放置官方 <code>AboutSlint</code> 归属组件（logo、版本与许可声明）。</p>
+        </div>
+      </div>
+
+      <div class="links">
+        <a href="help.html">打开帮助</a>
+        <a href="#">rgx 协议文档</a>
+        <a href="#">第三方许可</a>
+      </div>
+    </div>
+
+    <div class="foot">
+      <button class="btn ghost">复制版本信息</button>
+      <button class="btn primary">关闭</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
