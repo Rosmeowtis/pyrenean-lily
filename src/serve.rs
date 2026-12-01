@@ -217,7 +217,7 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 #[cfg(windows)]
-trait NoConsoleWindow {
+pub(crate) trait NoConsoleWindow {
     fn no_console_window(&mut self) -> &mut Self;
 }
 
@@ -231,7 +231,7 @@ impl NoConsoleWindow for Command {
 }
 
 #[cfg(not(windows))]
-trait NoConsoleWindow {
+pub(crate) trait NoConsoleWindow {
     fn no_console_window(&mut self) -> &mut Self;
 }
 
