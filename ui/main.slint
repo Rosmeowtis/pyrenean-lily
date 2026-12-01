@@ -143,7 +143,12 @@ component QueryBar inherits Rectangle {
             border-color: qfield.focused ? Tokens.primary : Tokens.line-strong;
 
             HorizontalLayout {
-                padding-right: 5px;
+                // 贴合 1px 边框内侧，模式块右侧不留缝、上下不吃到描边
+                x: 1px;
+                y: 1px;
+                width: parent.width - 2px;
+                height: parent.height - 2px;
+                padding: 0px;
                 spacing: 6px;
 
                 qfield := TextField {
@@ -161,7 +166,7 @@ component QueryBar inherits Rectangle {
                     width: mode-box.preferred-width;
                     // 与左侧输入框等高（TextField 的 box-height 是 32px）
                     height: 32px;
-                    border-radius: Tokens.radius-sm;
+                    border-radius: 5px;
                     background: Tokens.surface-3;
 
                     mode-box := HorizontalLayout {
@@ -203,6 +208,8 @@ component QueryBar inherits Rectangle {
             label: "搜索";
             glyph: Icons.search;
             primary: true;
+            // 与外层输入框描边盒子等高，两段才在同一条线上
+            height: 34px;
             clicked => { App.search(); }
         }
     }
@@ -335,6 +342,8 @@ component SceneCard inherits Rectangle {
 component ConfigBar inherits Rectangle {
     width: Tokens.config-w;
     background: Tokens.surface-2;
+    // 路径被 elide 时把完整路径交给外层画 tooltip（纯 Slint，不走 Rust）
+    callback folder-tip(string, length, length);
 
     VerticalLayout {
         spacing: 0px;
@@ -436,14 +445,31 @@ component ConfigBar inherits Rectangle {
                                     height: 100%;
                                     spacing: 7px;
                                     Glyph { d: Icons.folder; size: 14px; ink: Tokens.accent; weight: 1.6px; }
-                                    Text {
-                                        text: f.path;
-                                        color: Tokens.text;
-                                        font-family: Tokens.font-mono;
-                                        font-size: Tokens.text-sm;
+                                    Rectangle {
                                         horizontal-stretch: 1;
-                                        overflow: elide;
-                                        vertical-alignment: center;
+                                        height: 100%;
+
+                                        Text {
+                                            text: f.path;
+                                            width: 100%;
+                                            height: 100%;
+                                            color: Tokens.text;
+                                            font-family: Tokens.font-mono;
+                                            font-size: Tokens.text-sm;
+                                            overflow: elide;
+                                            vertical-alignment: center;
+                                        }
+
+                                        // 只盖路径，不吃右侧删除按钮
+                                        folder-tip-ta := TouchArea {
+                                            changed has-hover => {
+                                                if (self.has-hover) {
+                                                    root.folder-tip(f.path, self.absolute-position.x, self.absolute-position.y);
+                                                } else {
+                                                    root.folder-tip("", 0px, 0px);
+                                                }
+                                            }
+                                        }
                                     }
                                     IconBtn {
                                         glyph: Icons.cross;
@@ -479,6 +505,70 @@ component ConfigBar inherits Rectangle {
                             add-folder-ta := TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => { App.add-folder(); }
+                            }
+                        }
+
+                        Rectangle { height: 10px; }
+                        Rectangle { height: 1px; width: 100%; background: Tokens.line; }
+
+                        Rectangle {
+                            width: 100%;
+                            height: 40px;
+                            border-radius: Tokens.radius-sm;
+                            background: ignore-ta.has-hover ? Tokens.surface-2 : transparent;
+
+                            ignore-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { App.toggle-ignore-rules(); }
+                            }
+
+                            HorizontalLayout {
+                                width: 100%;
+                                height: 100%;
+                                padding-left: 2px;
+                                padding-right: 6px;
+                                spacing: 8px;
+
+                                // 勾选方块：16×16，纵向居中
+                                Rectangle {
+                                    width: 16px;
+                                    height: 100%;
+
+                                    Rectangle {
+                                        y: (parent.height - self.height) / 2;
+                                        width: 16px;
+                                        height: 16px;
+                                        border-radius: 3px;
+                                        background: App.ignore-rules ? Tokens.primary : Tokens.surface;
+                                        border-width: 1.5px;
+                                        border-color: App.ignore-rules ? Tokens.primary : Tokens.line-strong;
+
+                                        if App.ignore-rules : Glyph {
+                                            d: "M5 12.5 L10 17.5 L19 7";
+                                            size: 11px;
+                                            weight: 2.6px;
+                                            ink: Tokens.primary-ink;
+                                        }
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 1px;
+                                    Text {
+                                        text: "忽略 ignore 规则";
+                                        color: Tokens.text;
+                                        font-family: Tokens.font-sans;
+                                        font-size: Tokens.text-sm;
+                                        font-weight: 500;
+                                    }
+                                    Text {
+                                        text: "包含 .gitignore 等忽略的文件";
+                                        color: Tokens.muted;
+                                        font-family: Tokens.font-sans;
+                                        font-size: Tokens.text-2xs;
+                                    }
+                                }
                             }
                         }
                     }
@@ -1047,22 +1137,29 @@ component StatusBar inherits Rectangle {
 
         // 进度：轨道长度固定 104px。枚举候选时是固定 58%（设计稿里的那一段），
         // 分批搜索时按「已处理 / 候选」填充，完成时整条成功色。
+        // 外包装撑满状态栏高度，轨道自己纵向居中（布局里的固定高度元素会顶到顶部）。
         Rectangle {
             width: 104px;
-            height: 4px;
-            border-radius: 999px;
-            background: Tokens.surface-3;
-            clip: true;
+            height: 100%;
 
             Rectangle {
-                width: App.phase == Phase.idle || App.phase == Phase.failed ? 0px
-                    : App.phase == Phase.enumerating ? 60px
-                    : App.phase == Phase.done ? 104px
-                    : 104px * App.progress;
-                height: 100%;
+                y: (parent.height - self.height) / 2;
+                width: 100%;
+                height: 4px;
                 border-radius: 999px;
-                visible: self.width > 0px;
-                background: App.phase == Phase.done ? Tokens.success : Tokens.primary;
+                background: Tokens.surface-3;
+                clip: true;
+
+                Rectangle {
+                    width: App.phase == Phase.idle || App.phase == Phase.failed ? 0px
+                        : App.phase == Phase.enumerating ? 60px
+                        : App.phase == Phase.done ? 104px
+                        : 104px * App.progress;
+                    height: 100%;
+                    border-radius: 999px;
+                    visible: self.width > 0px;
+                    background: App.phase == Phase.done ? Tokens.success : Tokens.primary;
+                }
             }
         }
 
@@ -1111,16 +1208,21 @@ component StatusBar inherits Rectangle {
 
         HorizontalLayout {
             spacing: 6px;
-            alignment: center;
+            alignment: end;
+            // 圆点包一层撑满高度，圆点自身纵向居中
             Rectangle {
                 width: 6px;
-                height: 6px;
-                border-radius: 999px;
-                background: (App.phase == Phase.failed || App.query-error != "") ? Tokens.danger : Tokens.success;
+                height: 100%;
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 999px;
+                    background: (App.phase == Phase.failed || App.query-error != "") ? Tokens.danger : Tokens.success;
+                }
             }
             Text {
-                width: 460px;
-                horizontal-alignment: right;
+                max-width: 460px;
                 text: App.phase == Phase.failed
                     ? App.error-text
                     : (App.query-error != "" ? App.query-error : App.engine-label);
@@ -1266,6 +1368,11 @@ export component MainWindow inherits Window {
     min-height: 620px;
     background: Tokens.surface;
 
+    // 悬停文件夹路径时显示的完整路径浮层
+    private property <string> folder-tip-text: "";
+    private property <length> folder-tip-x: 0px;
+    private property <length> folder-tip-y: 0px;
+
     keys := FocusScope {
         width: 100%;
         height: 100%;
@@ -1291,10 +1398,43 @@ export component MainWindow inherits Window {
             HorizontalLayout {
                 vertical-stretch: 1;
                 spacing: 0px;
-                ConfigBar {}
+                ConfigBar {
+                    folder-tip(text, x, y) => {
+                        root.folder-tip-text = text;
+                        root.folder-tip-x = x;
+                        root.folder-tip-y = y;
+                    }
+                }
                 ResultPane { horizontal-stretch: 1; }
             }
             StatusBar {}
+        }
+    }
+
+    if root.folder-tip-text != "" : Rectangle {
+        x: clamp(root.folder-tip-x, 12px, root.width - self.width - 12px);
+        y: (root.folder-tip-y + 30px + self.height > root.height - 32px)
+            ? (root.folder-tip-y - self.height - 4px)
+            : (root.folder-tip-y + 30px);
+        width: min(tip-text.preferred-width + 20px, 680px);
+        height: tip-text.preferred-height + 12px;
+        border-radius: Tokens.radius-sm;
+        background: Tokens.surface;
+        border-width: 1px;
+        border-color: Tokens.line-strong;
+        drop-shadow-blur: 10px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: Tokens.scrim;
+
+        tip-text := Text {
+            x: 10px;
+            y: 6px;
+            width: parent.width - 20px;
+            text: root.folder-tip-text;
+            color: Tokens.text;
+            font-family: Tokens.font-mono;
+            font-size: Tokens.text-sm;
+            wrap: char-wrap;
         }
     }
 

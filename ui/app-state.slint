@@ -53,6 +53,9 @@ export global App {
     in-out property <string> filter-text;
     in-out property <int> visible-files: 0;
 
+    // ---- 是否包含被 ignore 规则忽略的文件 ----
+    in-out property <bool> ignore-rules: false;
+
     // ---- 状态 ----
     in-out property <Phase> phase: Phase.idle;
     /// 已处理批次的文件数 / 候选总数，0..1
@@ -85,6 +88,7 @@ export global App {
     callback expand-all();
     callback collapse-all();
     callback filter-changed(string);
+    callback toggle-ignore-rules();
     callback add-folder();
     callback remove-folder(int);
     callback toggle-scene(int);
