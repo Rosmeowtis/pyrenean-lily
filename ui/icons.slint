@@ -18,20 +18,29 @@ export global Icons {
 }
 
 // 单个描边图标。size 是画出来的边长，weight 是 24×24 坐标里的线宽。
-export component Glyph inherits Path {
+// 撑满所在行、把路径画在几何中心：布局的 cross-axis 对齐默认是 stretch，
+// Text 会撑满整行后自己居中，而固定尺寸的元素会被夹回原尺寸并顶到行首——不这样写图标就比文字高一截。
+export component Glyph inherits Rectangle {
     in property <length> size: 14px;
     in property <color> ink;
     in property <string> d;
     in property <length> weight: 1.8px;
 
     width: size;
-    height: size;
-    viewbox-width: 24;
-    viewbox-height: 24;
-    commands: d;
-    stroke: ink;
-    stroke-width: weight;
-    stroke-line-cap: round;
-    stroke-line-join: round;
-    fill: transparent;
+    height: 100%;
+
+    Path {
+        x: (root.width - root.size) / 2;
+        y: (root.height - root.size) / 2;
+        width: root.size;
+        height: root.size;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.d;
+        stroke: root.ink;
+        stroke-width: root.weight;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+    }
 }

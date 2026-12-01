@@ -1,12 +1,19 @@
 //! 系统集成：用默认程序打开、在资源管理器中定位、复制到剪贴板、选文件夹。
 
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
+
+/// 界面里的路径一律是 `/` 分隔（`rgx --json` 与选目录都这样），而 `explorer.exe` 只认 `\`：
+/// 传正斜杠它解析不出来，会退回打开 shell 的默认文件夹（用户机器上是「文档」）。
+fn native_path(path: &str) -> String {
+    path.replace('/', "\\")
+}
 
 /// `explorer.exe <file>` 走系统文件关联，效果等同 ShellExecute 的 open。
 pub fn open_file(path: &str) -> Result<(), String> {
     Command::new("explorer.exe")
-        .arg(path)
+        .arg(native_path(path))
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("无法打开 {}: {e}", path))
@@ -14,7 +21,8 @@ pub fn open_file(path: &str) -> Result<(), String> {
 
 pub fn reveal_in_explorer(path: &str) -> Result<(), String> {
     Command::new("explorer.exe")
-        .arg(format!("/select,{path}"))
+        // 路径自己带引号：带空格的路径交给 Command 自动加引号，会把 `/select,` 一起包进引号里
+        .raw_arg(format!("/select,\"{}\"", native_path(path)))
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("无法定位 {}: {e}", path))
@@ -28,4 +36,16 @@ pub fn copy_text(text: &str) -> Result<(), String> {
 
 pub fn pick_folder(title: &str) -> Option<PathBuf> {
     rfd::FileDialog::new().set_title(title).pick_folder()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::native_path;
+
+    #[test]
+    fn explorer_needs_backslashes() {
+        assert_eq!(native_path("E:/corpus/a.zip"), "E:\\corpus\\a.zip");
+        assert_eq!(native_path("E:/my dir/f.txt"), "E:\\my dir\\f.txt");
+        assert_eq!(native_path("E:\\corpus\\b.txt"), "E:\\corpus\\b.txt");
+    }
 }

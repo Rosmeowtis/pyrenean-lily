@@ -67,6 +67,8 @@ export component IconBtn inherits Rectangle {
     Glyph {
         d: root.glyph;
         size: root.glyph-size;
+        // 这里的图标不在布局里、宽只有 glyph-size，横向自己居中（纵向由 Glyph 撑满按钮）
+        x: (parent.width - self.width) / 2;
         ink: ta.has-hover ? (root.danger ? Tokens.danger : Tokens.text) : Tokens.faint;
     }
 

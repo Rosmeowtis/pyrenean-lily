@@ -24,7 +24,7 @@ component TitleBar inherits Rectangle {
 
         Glyph { d: Icons.mark; size: 17px; ink: Tokens.primary; weight: 1.9px; }
         Text {
-            text: "pyrenean-lily";
+            text: "Pyrenean Lily";
             color: Tokens.text;
             font-family: Tokens.font-sans;
             font-size: Tokens.text-md;
@@ -159,8 +159,9 @@ component QueryBar inherits Rectangle {
 
                 mode := Rectangle {
                     width: mode-box.preferred-width;
-                    height: 25px;
-                    border-radius: Tokens.radius-xs;
+                    // 与左侧输入框等高（TextField 的 box-height 是 32px）
+                    height: 32px;
+                    border-radius: Tokens.radius-sm;
                     background: Tokens.surface-3;
 
                     mode-box := HorizontalLayout {
@@ -171,15 +172,16 @@ component QueryBar inherits Rectangle {
 
                         for m[mi] in [false, true] : mode-btn := Rectangle {
                             width: mode-text.preferred-width + 20px;
-                            height: 21px;
+                            height: 28px;
                             border-radius: Tokens.radius-xs;
+                            // 当前模式用主色实底：深浅两套主题下都是这一段里对比最强的
                             background: (mi == 1) == App.regex-mode
-                                ? Tokens.surface
+                                ? Tokens.primary
                                 : (mode-btn-ta.has-hover ? Tokens.surface-2 : transparent);
 
                             mode-text := Text {
                                 text: mi == 0 ? "普通" : "正则";
-                                color: (mi == 1) == App.regex-mode ? Tokens.text : Tokens.muted;
+                                color: (mi == 1) == App.regex-mode ? Tokens.primary-ink : Tokens.muted;
                                 font-family: Tokens.font-sans;
                                 font-size: Tokens.text-sm;
                                 font-weight: (mi == 1) == App.regex-mode ? 600 : 400;
@@ -644,22 +646,30 @@ component RowView inherits Rectangle {
     if item.is-file : HorizontalLayout {
         width: 100%;
         height: 100%;
-        padding-left: 8px;
+        padding-left: 0px;
         padding-right: 8px;
         spacing: 7px;
 
+        // 展开箭头整列可点（含左侧 8px 内边距）；行级 TouchArea 从这一列之后才开始，两者不重叠
         Rectangle {
-            width: 14px;
+            width: 22px;
             height: 100%;
+
             chevron-ta := TouchArea {
                 mouse-cursor: pointer;
                 clicked => { root.toggled(); }
             }
-            Glyph {
-                d: item.expanded ? Icons.chevron : "m9 6 6 6-6 6";
-                size: 12px;
-                weight: 2.4px;
-                ink: chevron-ta.has-hover ? Tokens.text : Tokens.faint;
+
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                padding-left: 8px;
+                Glyph {
+                    d: item.expanded ? Icons.chevron : "m9 6 6 6-6 6";
+                    size: 12px;
+                    weight: 2.4px;
+                    ink: chevron-ta.has-hover ? Tokens.text : Tokens.faint;
+                }
             }
         }
 
@@ -765,7 +775,10 @@ component RowView inherits Rectangle {
         }
     }
 
+    // 行级点击区：文件行要给左侧箭头列（22px）让路，否则后声明的这一层会把箭头的点击吃掉
     item-ta := TouchArea {
+        x: item.is-file ? 22px : 0px;
+        width: parent.width - (item.is-file ? 22px : 0px);
         clicked => { root.picked(); }
         double-clicked => { root.opened(); }
     }
@@ -1254,7 +1267,7 @@ component SceneSheet inherits Rectangle {
 
 // ---------- 主窗口 ----------
 export component MainWindow inherits Window {
-    title: "pyrenean-lily";
+    title: "Pyrenean Lily";
     preferred-width: 1280px;
     preferred-height: 800px;
     min-width: 960px;

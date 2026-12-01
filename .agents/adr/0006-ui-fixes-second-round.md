@@ -1,6 +1,6 @@
 # 0006 — 第二轮界面与功能修复：图标对齐 / 模式开关 / 单项展开 / 打开路径
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-02
 
 ## Context
