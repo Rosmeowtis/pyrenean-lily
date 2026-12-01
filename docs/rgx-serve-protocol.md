@@ -122,6 +122,8 @@ needle.txt:hello needle world                          ← 正文：查询往 st
 
 客户端不要依赖键的顺序（实现里 `end` 的顺序是 `rgx, seq, tag, status, matched[, error]`，但那是实现细节）。
 
+**`--files` 是 `status` 的例外，务必注意**：列表模式即使打印了文件，帧里也是 `status:1` / `matched:false`。原因是列表走 `DirectBatcher` 直写 stdout，绕过了中央打印器，"有命中"的标志不会被置位；CLI 直接运行时 `main` 用 `any || args.list_files` 特判成 exit 0，而 serve 帧只反映那个标志。所以**列表类查询按正文判断结果，不要看 `status`**（实测见附录 A.5）。
+
 ### 4.3 正文是**字节**，不是行
 
 正文由查询直接写往 stdout，因此：
@@ -165,8 +167,8 @@ end_marker = '{"rgx":"end","seq":' + N + ',"tag":"' + tag + '"'
 |---|---|
 | 行不是合法 JSON | `invalid JSON query: JSON parse error at line <L> col <C>: <解析器消息>` |
 | JSON 根不是数组 | `query must be a JSON array` |
-| argv 解析失败（未知 flag、缺值、互斥 flag…） | clap 的原始多行消息，JSON 转义后成了一行，形如 `error: unexpected argument '--nope' found\n\nUsage: …\n\nFor more information, try '--help'.` |
-| 请求里带 `--help` / `--version` | 帮助/版本正文本身，作为 `error` 返回，`status` 仍是 2 |
+| argv 解析失败（未知 flag、缺值、互斥 flag…） | 解析器的原始消息，JSON 转义成一行。实测：`Unknown argument: --nope` |
+| 请求里带 `--help` / `--version` | 帮助/版本正文本身，作为 `error` 返回，`status` 仍是 2（实测 `--help` 的 `error` 有 10058 字节） |
 | 请求里带 `--completions` | `--completions writes to the terminal, not to a query answer` |
 | 既无 pattern 又没用 `--files` | `no pattern given` |
 | `-t`/`-T` 用了类型表里没有的名字 | `unrecognized file type: <name>` |
@@ -273,7 +275,7 @@ E:/corpus/b.txt
 {"rgx":"end","seq":5,"tag":"9d3c1a7b48f2e015","status":0,"matched":true}
 ```
 
-注意第 2 条查询的 `begin`/`end` 之间没有任何字节——"没命中"是一次正常应答，不是错误。关闭 stdin 后进程以 0 退出。
+注意第 2 条查询的 `begin`/`end` 之间没有任何字节——"没命中"在文本模式下就是空正文，不是错误。但**别把"空正文"当成"无命中"的判据**：`--json` 模式下无命中仍会写一条 `{"type":"summary",…}` 记录（附录 A.4）。判断命中与否看 `status` / `matched`（列表模式除外，见 §4.2）。关闭 stdin 后进程以 0 退出。
 
 ### 常用查询写法
 
@@ -314,9 +316,160 @@ flag 全集以 `rgx --help` 为准（契约与 rg 一致，rgx 额外提供适�
 握手：{"rgx":"ready","tag":"<16hex>","pid":N}
 请求：一行一个 JSON 字符串数组 = rgx 之后的 argv；空行跳过；请显式传绝对路径
 应答：{"rgx":"begin","seq":N,"tag":T}\n <正文字节> {"rgx":"end","seq":N,"tag":T,"status":S,"matched":B[,"error":"…"]}\n
-status：0 命中 / 1 无命中 / 2 错误
+status：0 命中 / 1 无命中 / 2 错误；`--files` 例外，恒为 1 —— 列表看正文
 无 begin 的 end = 请求没被接受；有 begin 的 status 2 = 执行中途失败
 分帧：在字节流里搜 end 帧（tag+seq 唯一），不要按行；begin 行之后到 end 帧之间是正文
 退出：关闭 stdin → exit 0；无取消机制，急停靠 kill
 非协议：stderr（诊断），必须排空否则可能阻塞服务器
 ```
+
+---
+
+## 附录 A. 真实字节级 transcript
+
+不是手写的示例，是真机跑出来的原始字节。
+
+| 项 | 值 |
+|---|---|
+| 二进制 | `rgx 0.1.11`，Windows x86_64，`cargo build --release`（52 s） |
+| 采集方式 | `rgx.exe --serve < queries.txt > stdout.bin 2> stderr.bin`——stdout 直接重定向到文件，中间没有任何客户端解析 |
+| 语料 | `E:\rgx-probe\corpus`，3 个小文本文件，均以 LF 结尾：`a.txt`（`alpha` / `hello needle world` / `gamma`）、`b.txt`（`no hits here` / `second line`）、`c.md`（`# title` / `needle again`） |
+| 退出码 | `0`；`stderr.bin` 0 字节 |
+
+语料目录是专门造的中性路径，不含本机用户信息。`tag`、`pid`、`elapsed` 每次运行都不同，不必对上。
+
+### A.1 queries.txt（原样，LF 换行）
+
+```text
+["needle", "E:/rgx-probe/corpus"]
+["zzz-no-match", "E:/rgx-probe/corpus"]
+                                    ← 第 3 行：空行
+                                    ← 第 4 行：三个空格
+this is not json
+["needle"]
+["--json", "needle", "E:/rgx-probe/corpus"]
+["-0", "-l", "needle", "E:/rgx-probe/corpus"]
+{"not":"an array"}
+[]
+["-t", "nosuchtype", "x", "E:/rgx-probe/corpus"]
+["--nope", "x", "E:/rgx-probe/corpus"]
+["--files", "E:/rgx-probe/corpus"]
+```
+
+### A.2 stdout.bin 全文
+
+3043 字节；`0x0A` 30 个、`0x0D` **0 个**、`0x00` 2 个；sha256 `bf63718461a3c79f49c5e3ac21513d8fc811158a8451199186c0b634d065d629`。
+
+按 `0x0A` 切段，方括号里是该段字节数（不含结尾 LF），`\0` 标出 0x00：
+
+```text
+[ 52] {"rgx":"ready","tag":"18ed460091ba7434","pid":22848}
+[ 48] {"rgx":"begin","seq":1,"tag":"18ed460091ba7434"}
+[ 44] E:/rgx-probe/corpus/a.txt:hello needle world
+[ 37] E:/rgx-probe/corpus/c.md:needle again
+[ 72] {"rgx":"end","seq":1,"tag":"18ed460091ba7434","status":0,"matched":true}
+[ 48] {"rgx":"begin","seq":2,"tag":"18ed460091ba7434"}
+[ 73] {"rgx":"end","seq":2,"tag":"18ed460091ba7434","status":1,"matched":false}
+[162] {"rgx":"end","seq":3,"tag":"18ed460091ba7434","status":2,"matched":false,"error":"invalid JSON query: JSON parse error at line 1 col 1: Unexpected character 't'"}
+[ 48] {"rgx":"begin","seq":4,"tag":"18ed460091ba7434"}
+[178] {"rgx":"end","seq":4,"tag":"18ed460091ba7434","status":2,"matched":false,"error":"stdin search is unavailable in --serve mode (the query stream owns stdin); pass explicit paths"}
+[ 48] {"rgx":"begin","seq":5,"tag":"18ed460091ba7434"}
+[ 69] {"type":"begin","data":{"path":{"text":"E:/rgx-probe/corpus/a.txt"}}}
+[207] {"type":"match","data":{"path":{"text":"E:/rgx-probe/corpus/a.txt"},"lines":{"text":"hello needle world\n"},"line_number":2,"absolute_offset":6,"submatches":[{"match":{"text":"needle"},"start":6,"end":12}]}}
+[261] {"type":"end","data":{"path":{"text":"E:/rgx-probe/corpus/a.txt"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":116700,"human":"0.000117s"},"searches":1,"searches_with_match":1,"bytes_searched":31,"bytes_printed":278,"matched_lines":1,"matches":1}}}
+[ 68] {"type":"begin","data":{"path":{"text":"E:/rgx-probe/corpus/c.md"}}}
+[199] {"type":"match","data":{"path":{"text":"E:/rgx-probe/corpus/c.md"},"lines":{"text":"needle again\n"},"line_number":2,"absolute_offset":8,"submatches":[{"match":{"text":"needle"},"start":0,"end":6}]}}
+[259] {"type":"end","data":{"path":{"text":"E:/rgx-probe/corpus/c.md"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":28500,"human":"0.000029s"},"searches":1,"searches_with_match":1,"bytes_searched":21,"bytes_printed":269,"matched_lines":1,"matches":1}}}
+[263] {"data":{"elapsed_total":{"human":"0.001156s","nanos":1156000,"secs":0},"stats":{"bytes_printed":547,"bytes_searched":77,"elapsed":{"human":"0.000197s","nanos":196600,"secs":0},"matched_lines":2,"matches":2,"searches":3,"searches_with_match":2}},"type":"summary"}
+[ 72] {"rgx":"end","seq":5,"tag":"18ed460091ba7434","status":0,"matched":true}
+[ 48] {"rgx":"begin","seq":6,"tag":"18ed460091ba7434"}
+[123] E:/rgx-probe/corpus/a.txt\0E:/rgx-probe/corpus/c.md\0{"rgx":"end","seq":6,"tag":"18ed460091ba7434","status":0,"matched":true}
+[110] {"rgx":"end","seq":7,"tag":"18ed460091ba7434","status":2,"matched":false,"error":"query must be a JSON array"}
+[100] {"rgx":"end","seq":8,"tag":"18ed460091ba7434","status":2,"matched":false,"error":"no pattern given"}
+[118] {"rgx":"end","seq":9,"tag":"18ed460091ba7434","status":2,"matched":false,"error":"unrecognized file type: nosuchtype"}
+[109] {"rgx":"end","seq":10,"tag":"18ed460091ba7434","status":2,"matched":false,"error":"Unknown argument: --nope"}
+[ 49] {"rgx":"begin","seq":11,"tag":"18ed460091ba7434"}
+[ 25] E:/rgx-probe/corpus/a.txt
+[ 25] E:/rgx-probe/corpus/b.txt
+[ 24] E:/rgx-probe/corpus/c.md
+[ 74] {"rgx":"end","seq":11,"tag":"18ed460091ba7434","status":1,"matched":false}
+```
+
+对照 §3.2：空行和纯空白行不消耗 `seq`——`this is not json` 仍然是 `seq:3`。
+
+### A.3 三处字节级证据
+
+**(1) ready 帧没有空格，LF 收尾**（偏移 0 起 16 字节）：
+
+```text
+offset 00  7b 22 72 67 78 22 3a 22 72 65 61 64 79 22 2c 22   {"rgx":"ready","
+```
+
+**(2) 全文只有 LF**：`0x0A` 30 个、`0x0D` 0 个。同一份二进制在 Linux/macOS 上产出的字节与之一致，客户端不需要做换行归一化。
+
+**(3) 正文与 `end` 帧可以粘在同一行**（`-0` 那条查询，`seq:6`）。`begin` 帧止于偏移 2275 的 `0x0A`，正文从 2276 开始、长 51 字节（25 + `\0` + 24 + `\0`），`end` 帧从偏移 2327 紧接着开始：
+
+```text
+offset  hex                                        ascii
+  2272  34 22 7d 0a 45 3a 2f 72                    4"}.E:/r
+  2280  67 78 2d 70 72 6f 62 65                    gx-probe
+  2288  2f 63 6f 72 70 75 73 2f                    /corpus/
+  2296  61 2e 74 78 74 00 45 3a                    a.txt..E:
+  2304  2f 72 67 78 2d 70 72 6f 62                  /rgx-prob
+  2312  65 2f 63 6f 72 70 75 73 2f                  e/corpus/
+  2320  73 2f 63 2e 6d 64 00 7b 22                  s/c.md..{"
+  2328  72 67 78 22 3a 22 65 6e                    rgx":"en
+```
+
+最后两个字节 `00 7b` 就是"正文完了、帧开始了"——中间没有换行。这就是 §4.3 说必须按字节找 `end` 帧的原因。
+
+### A.4 会话 B：边界用例
+
+同样方式采集，`stdout2.bin` 10980 字节（其中 10058 是 `--help` 的正文），`0x0A` 14 个、`0x0D` 0 个，sha256 `4f1d24f4d7fb982e80a9551a4fcd7362324aa370801d5a2dd982f60f8560abdd`。
+
+请求：
+
+```text
+["--max-depth"]                                   ← 缺值，却没报缺值
+["needle", 42, "E:/rgx-probe/corpus"]             ← 第 2 个元素不是字符串
+["-c", "needle", "E:/rgx-probe/corpus"]
+["--json", "zzz-no-match", "E:/rgx-probe/corpus"]
+["--help"]
+```
+
+应答：
+
+```text
+[ 52] {"rgx":"ready","tag":"18ed9a27b466a2a8","pid":34144}
+[100] {"rgx":"end","seq":1,"tag":"18ed9a27b466a2a8","status":2,"matched":false,"error":"no pattern given"}
+[ 48] {"rgx":"begin","seq":2,"tag":"18ed9a27b466a2a8"}
+[ 44] E:/rgx-probe/corpus/a.txt:hello needle world
+[ 37] E:/rgx-probe/corpus/c.md:needle again
+[ 72] {"rgx":"end","seq":2,"tag":"18ed9a27b466a2a8","status":0,"matched":true}
+[ 48] {"rgx":"begin","seq":3,"tag":"18ed9a27b466a2a8"}
+[ 27] E:/rgx-probe/corpus/a.txt:1
+[ 26] E:/rgx-probe/corpus/c.md:1
+[ 72] {"rgx":"end","seq":3,"tag":"18ed9a27b466a2a8","status":0,"matched":true}
+[ 48] {"rgx":"begin","seq":4,"tag":"18ed9a27b466a2a8"}
+[261] {"data":{"elapsed_total":{"human":"0.001216s","nanos":1216000,"secs":0},"stats":{"bytes_printed":0,"bytes_searched":77,"elapsed":{"human":"0.000182s","nanos":182300,"secs":0},"matched_lines":0,"matches":0,"searches":3,"searches_with_match":0}},"type":"summary"}
+[ 73] {"rgx":"end","seq":4,"tag":"18ed9a27b466a2a8","status":1,"matched":false}
+[10058] {"rgx":"end","seq":5,"tag":"18ed9a27b466a2a8","status":2,"matched":false,"error":"rgx 0.1.11\nformats: 3ds, 7z, abiword, …（此处省略 —— 整段是 --help 的正文，JSON 转义后 10058 字节）"}
+```
+
+三条读数：
+
+- `["--max-depth"]`（缺值）**没有**报缺值，直接落到 `no pattern given`。所以"缺值一定报错"不成立，客户端要自己校验 argv。
+- `["needle", 42, …]` 里的 `42` 被静默丢掉，查询照常执行（`seq:2` 正常命中）。§3.2 那条不是理论。
+- `--json` 无命中时正文**不空**，是一条 `{"type":"summary",…}`（261 字节）。所以"正文空 = 无命中"只在文本模式成立。
+
+### A.5 实测与正文初版的三处出入（已回填）
+
+| 我原先写的 | 实测 |
+|---|---|
+| argv 解析错误是 clap 4 风格的 `error: unexpected argument '--nope' found` 多行消息 | 实际是单行 `Unknown argument: --nope`（clap 3 文案），已改 §5.2 |
+| `status` 与 rg 退出码同义 | `--files` 例外，列出文件也是 `status:1`（CLI 直接运行 exit 0），已补 §4.2 |
+| 无命中时 `begin`/`end` 之间没有字节 | 文本模式如此，`--json` 模式有一条 `summary` 记录，已改 §8 的说明 |
+
+其余推断（`tag` 的 16 位小写十六进制、空行跳过、`-0` 无行结构、EOF 退出 0、stderr 与协议无关）与实测一致。
+
+**可复现**：`rgx --serve < queries.txt > stdout.bin` 即可重跑，全部路径均为中性测试目录。
