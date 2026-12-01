@@ -355,6 +355,15 @@ component ConfigBar inherits Rectangle {
     // 路径被 elide 时把完整路径交给外层画 tooltip（纯 Slint，不走 Rust）
     callback folder-tip(string, length, length);
 
+    // 拖放命中判定：按钮在 ScrollView 里，absolute-position 随滚动实时变，交给 Slint
+    // 现算最准。Rust 侧把系统光标位置换算成窗口逻辑像素后调这里。
+    public function hit-add-folder(x: length, y: length) -> bool {
+        return x >= add-folder-btn.absolute-position.x
+            && x <= add-folder-btn.absolute-position.x + add-folder-btn.width
+            && y >= add-folder-btn.absolute-position.y
+            && y <= add-folder-btn.absolute-position.y + add-folder-btn.height;
+    }
+
     VerticalLayout {
         spacing: 0px;
 
@@ -496,17 +505,24 @@ component ConfigBar inherits Rectangle {
                             width: 100%;
                             height: 28px;
                             border-radius: Tokens.radius-sm;
-                            background: add-folder-ta.has-hover ? Tokens.surface-2 : Tokens.surface;
+                            background: App.folder-drop-active
+                                ? Tokens.primary-soft
+                                : (add-folder-ta.has-hover ? Tokens.surface-2 : Tokens.surface);
                             border-width: 1px;
-                            border-color: Tokens.line-strong;
+                            border-color: App.folder-drop-active ? Tokens.primary : Tokens.line-strong;
 
                             HorizontalLayout {
                                 alignment: center;
                                 spacing: 6px;
-                                Glyph { d: Icons.plus; size: 14px; ink: Tokens.text; weight: 2px; }
+                                Glyph {
+                                    d: App.folder-drop-active ? Icons.folder : Icons.plus;
+                                    size: 14px;
+                                    ink: App.folder-drop-active ? Tokens.primary : Tokens.text;
+                                    weight: 2px;
+                                }
                                 Text {
-                                    text: "添加文件夹";
-                                    color: Tokens.text;
+                                    text: App.folder-drop-active ? "松开以添加文件夹" : "添加文件夹";
+                                    color: App.folder-drop-active ? Tokens.primary : Tokens.text;
                                     font-family: Tokens.font-sans;
                                     font-size: Tokens.text-sm;
                                     vertical-alignment: center;
@@ -903,6 +919,9 @@ component RowView inherits Rectangle {
 }
 
 // ---------- 空态 / 出错 ----------
+// 这些块里凡是宽度小于父容器的元素（图标、限宽说明段、按钮）都要再包一层
+// HorizontalLayout{alignment: center}：VerticalLayout 的 alignment 只管纵向，
+// 子元素在横轴上默认靠左。
 component EmptyState inherits VerticalLayout {
     padding-left: 48px;
     padding-right: 48px;
@@ -911,33 +930,42 @@ component EmptyState inherits VerticalLayout {
     spacing: 10px;
     alignment: center;
 
-    Rectangle {
-        width: 34px;
-        height: 34px;
-        Glyph {
-            x: (parent.width - self.width) / 2;
-            d: Icons.search;
-            size: 34px;
-            ink: Tokens.line-strong;
-            weight: 1.6px;
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            width: 34px;
+            height: 34px;
+            Glyph {
+                x: (parent.width - self.width) / 2;
+                d: Icons.search;
+                size: 34px;
+                ink: Tokens.line-strong;
+                weight: 1.6px;
+            }
         }
     }
-    Text {
-        text: "还没有开始搜索";
-        color: Tokens.text;
-        font-family: Tokens.font-sans;
-        font-size: Tokens.text-lg;
-        font-weight: 600;
-        horizontal-alignment: center;
+    HorizontalLayout {
+        alignment: center;
+        Text {
+            text: "还没有开始搜索";
+            color: Tokens.text;
+            font-family: Tokens.font-sans;
+            font-size: Tokens.text-lg;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
     }
-    Text {
-        text: "在左侧添加要搜索的文件夹，输入关键词后回车。rgx 能读进 PDF、Office、压缩包、邮件和数据库，一条查询覆盖所有格式。";
-        color: Tokens.muted;
-        font-family: Tokens.font-sans;
-        font-size: Tokens.text-md;
-        horizontal-alignment: center;
-        wrap: word-wrap;
-        width: min(parent.width, 480px);
+    HorizontalLayout {
+        alignment: center;
+        Text {
+            text: "在左侧添加要搜索的文件夹，输入关键词后回车。rgx 能读进 PDF、Office、压缩包、邮件和数据库，一条查询覆盖所有格式。";
+            color: Tokens.muted;
+            font-family: Tokens.font-sans;
+            font-size: Tokens.text-md;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            width: min(parent.width, 480px);
+        }
     }
     HorizontalLayout {
         spacing: 24px;
@@ -965,37 +993,49 @@ component ErrorState inherits VerticalLayout {
     spacing: 10px;
     alignment: center;
 
-    Rectangle {
-        width: 34px;
-        height: 34px;
-        Glyph {
-            x: (parent.width - self.width) / 2;
-            d: Icons.warn;
-            size: 34px;
-            ink: Tokens.danger;
-            weight: 1.6px;
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            width: 34px;
+            height: 34px;
+            Glyph {
+                x: (parent.width - self.width) / 2;
+                d: Icons.warn;
+                size: 34px;
+                ink: Tokens.danger;
+                weight: 1.6px;
+            }
         }
     }
-    Text {
-        text: "无法启动 rgx";
-        color: Tokens.text;
-        font-family: Tokens.font-sans;
-        font-size: Tokens.text-lg;
-        font-weight: 600;
-        horizontal-alignment: center;
+    HorizontalLayout {
+        alignment: center;
+        Text {
+            text: "无法启动 rgx";
+            color: Tokens.text;
+            font-family: Tokens.font-sans;
+            font-size: Tokens.text-lg;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
     }
-    Text {
-        text: App.error-text;
-        color: Tokens.muted;
-        font-family: Tokens.font-sans;
-        font-size: Tokens.text-md;
-        horizontal-alignment: center;
-        wrap: word-wrap;
-        width: min(parent.width, 560px);
+    HorizontalLayout {
+        alignment: center;
+        Text {
+            text: App.error-text;
+            color: Tokens.muted;
+            font-family: Tokens.font-sans;
+            font-size: Tokens.text-md;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            width: min(parent.width, 560px);
+        }
     }
-    Btn {
-        label: "重新检测";
-        clicked => { App.retry-engine(); }
+    HorizontalLayout {
+        alignment: center;
+        Btn {
+            label: "重新检测";
+            clicked => { App.retry-engine(); }
+        }
     }
 }
 
@@ -1095,19 +1135,25 @@ component ResultPane inherits Rectangle {
                 padding-top: 40px;
                 spacing: 10px;
                 alignment: start;
-                Text {
-                    text: "没有命中";
-                    color: Tokens.muted;
-                    font-family: Tokens.font-sans;
-                    font-size: Tokens.text-lg;
-                    horizontal-alignment: center;
+                HorizontalLayout {
+                    alignment: center;
+                    Text {
+                        text: "没有命中";
+                        color: Tokens.muted;
+                        font-family: Tokens.font-sans;
+                        font-size: Tokens.text-lg;
+                        horizontal-alignment: center;
+                    }
                 }
-                Text {
-                    text: "换个关键词，或者在左侧勾选更多候选文件类型。";
-                    color: Tokens.faint;
-                    font-family: Tokens.font-sans;
-                    font-size: Tokens.text-md;
-                    horizontal-alignment: center;
+                HorizontalLayout {
+                    alignment: center;
+                    Text {
+                        text: "换个关键词，或者在左侧勾选更多候选文件类型。";
+                        color: Tokens.faint;
+                        font-family: Tokens.font-sans;
+                        font-size: Tokens.text-md;
+                        horizontal-alignment: center;
+                    }
                 }
             }
 
@@ -1384,6 +1430,11 @@ export component MainWindow inherits Window {
     private property <length> folder-tip-x: 0px;
     private property <length> folder-tip-y: 0px;
 
+    // 拖放落点判定转发给配置栏，见 ConfigBar.hit-add-folder
+    public function hit-add-folder(x: length, y: length) -> bool {
+        return config-bar.hit-add-folder(x, y);
+    }
+
     keys := FocusScope {
         width: 100%;
         height: 100%;
@@ -1409,7 +1460,7 @@ export component MainWindow inherits Window {
             HorizontalLayout {
                 vertical-stretch: 1;
                 spacing: 0px;
-                ConfigBar {
+                config-bar := ConfigBar {
                     folder-tip(text, x, y) => {
                         root.folder-tip-text = text;
                         root.folder-tip-x = x;
