@@ -259,7 +259,25 @@
   html[data-state="filter"] .g-filter, html[data-state="searching"] .g-scan,
   html[data-state="empty"] .g-idle, html[data-state="error"] .g-err { display: inline-flex; }
   .sb b { color: var(--color-text); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .sb-sep { width: 1px; height: 11px; background: var(--color-line-strong); flex: none; }
+  /* 左段三个定宽槽：只有槽里的字随状态换，位置与尺寸不动 */
+  .slot { display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; overflow: hidden; }
+  .slot > span { display: none; }
+  .slot b { color: var(--color-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .slot-phase { width: 52px; }
+  .slot-count { width: 156px; }
+  .slot-speed { width: 76px; }
+  html[data-state="empty"] .slot .k-idle, html[data-state="error"] .slot .k-err,
+  html[data-state="searching"] .slot .k-scan,
+  html[data-state="default"] .slot .k-done, html[data-state="menu"] .slot .k-done,
+  html[data-state="scene"] .slot .k-done, html[data-state="filter"] .slot .k-done,
+  html[data-state="default"] .slot .c-done, html[data-state="menu"] .slot .c-done,
+  html[data-state="scene"] .slot .c-done, html[data-state="filter"] .slot .c-filter,
+  html[data-state="searching"] .slot .c-scan,
+  html[data-state="empty"] .slot .c-idle, html[data-state="error"] .slot .c-err,
+  html[data-state="default"] .slot .s-done, html[data-state="menu"] .slot .s-done,
+  html[data-state="scene"] .slot .s-done, html[data-state="filter"] .slot .s-done,
+  html[data-state="searching"] .slot .s-scan,
+  html[data-state="empty"] .slot .s-idle, html[data-state="error"] .slot .s-idle { display: inline; }
   .sb-right { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
   .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--color-success); }
   .dot.bad { background: var(--color-danger); }
@@ -574,19 +592,22 @@
   <!-- 状态栏 -->
   <footer class="statusbar">
     <div class="progress" aria-hidden="true"><i></i></div>
-    <span class="sb g-done">命中文件 <b>5</b></span>
-    <span class="sb sb-sep g-done"></span>
-    <span class="sb g-done">扫描速度 <b>41.8</b> MB/s</span>
 
-    <span class="sb g-filter">筛选后 <b>2</b> / 5 个文件</span>
-    <span class="sb sb-sep g-filter"></span>
-    <span class="sb g-filter">扫描速度 <b>41.8</b> MB/s</span>
-
-    <span class="sb g-scan">搜索中 · 已命中 <b>2</b> 个文件</span>
-    <span class="sb sb-sep g-scan"></span>
-    <span class="sb g-scan">扫描速度 <b>37.2</b> MB/s</span>
-
-    <span class="sb g-idle">就绪 · 等待搜索</span>
+    <span class="slot slot-phase">
+      <span class="k-idle">就绪</span><span class="k-done">完成</span><span class="k-scan">搜索中</span><span class="k-err">出错</span>
+    </span>
+    <span class="slot slot-count">
+      <span class="c-idle">—</span>
+      <span class="c-done">命中文件 <b>5</b></span>
+      <span class="c-filter">筛选后 <b>2</b> / 5</span>
+      <span class="c-scan"><b>1200</b> / <b>41478</b></span>
+      <span class="c-err">—</span>
+    </span>
+    <span class="slot slot-speed">
+      <span class="s-idle">—</span>
+      <span class="s-done">扫描速度 <b>41.8</b> MB/s</span>
+      <span class="s-scan">扫描速度 <b>37.2</b> MB/s</span>
+    </span>
 
     <div class="sb-right">
       <span class="sb g-done g-filter g-scan g-idle"><span class="dot"></span>rgx 0.1.11 · 178 种格式</span>

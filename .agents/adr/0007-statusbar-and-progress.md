@@ -1,6 +1,6 @@
 # 0007 — 状态栏定长，进度改由「候选枚举 + 分批搜索」提供
 
-- **Status:** proposed（待确认后执行）
+- **Status:** accepted（2026-12-02 确认并落地）
 - **Date:** 2026-12-02
 
 ## Context
@@ -78,3 +78,12 @@
 - **数 `begin` 帧当进度**：实测只对命中文件发 begin/end，零命中搜索里一帧都没有，不可行。
 - **客户端用 `std::fs` 自己遍历目录数候选**：能算，但要自己复刻 ignore / `.gitignore` / 隐藏文件规则，算出来的集合和 rgx 实际会搜的不一致；`--files` 走的就是 rgx 自己的遍历，集合天然吻合。
 - **枚举后把全部文件塞进一条查询**：实测可行（1 000 条一批没问题），但那就没有中间进度，等于回到原点。
+
+## 落地（2026-12-02，本机构建实测）
+
+- 代码：`src/plan.rs`（分批计划，4 条单元测试）、`src/app.rs`（枚举 → 分批的相位状态机）、`src/results.rs`（summary 改成累加，测试补上两批相加）、`ui/app-state.slint`（`enumerating` 相位 + `progress` / `candidate-files` / `processed-files`）、`ui/main.slint`（状态栏四个定宽槽 + 定长进度条，删掉 `sweep` 与滑动圆头）、`docs/ui/v2/main.html`（同款定宽槽）。
+- 实跑（`SLINT_BACKEND=winit-software`，截图量像素）：
+  - Zotero 目录、17 种后缀 → 候选 1 764 个、9 批。搜索中状态栏是 `搜索中 ｜ 1000 / 1764 ｜ —`，进度填充实测 58px（1000）、94px（1600）、104px（完成），与 `104 × 已处理 / 候选` 一致；三个槽的 x 位置在不同状态的截图里逐像素相同。
+  - `E:/rgx-projects/rgx` 搜 `fn ` → 385 个文件、9 850 处命中，完成态 `完成 ｜ 命中文件 385 ｜ 9.1 MB/s`，进度条整条成功色。
+  - 空目录 → 候选 0：直接进完成态，状态栏写「没有候选文件：先加文件夹，或者勾选更多后缀」，不出现空的第一批。
+- 首次实跑暴露一次 `RefCell already borrowed` panic：`answer()` 里 `if let Some(..) = self.state.borrow_mut().…take()` 把借用活到了分支体内，已改成先取出、再分派。
