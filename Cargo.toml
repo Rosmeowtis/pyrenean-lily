@@ -3,12 +3,13 @@ name = "pyrenean-lily"
 version = "0.1.0"
 edition = "2024"
 description = "A native Windows desktop GUI for rgx, the content-aware grep"
-license = "MIT OR Apache-2.0"
+license = "MIT"
 readme = "README.md"
 rust-version = "1.88"
 
 [dependencies]
-slint = "1.19"
+# unstable-winit-030：拿 slint::winit_030 里的 WinitWindowAccessor，用来接收资源管理器的拖放事件
+slint = { version = "1.19", features = ["unstable-winit-030"] }
 serde_json = "1"
 rfd = { version = "0.15", default-features = false }
 arboard = { version = "3", default-features = false }

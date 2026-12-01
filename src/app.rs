@@ -6,8 +6,10 @@ use std::process::Command;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 
+use crate::dnd;
 use crate::plan::Plan;
 use crate::results::Results;
 use crate::scenes::{self, SceneDef};
@@ -19,6 +21,7 @@ use crate::{App, Folder, MainWindow, Phase, Scene};
 pub fn run() -> Result<(), slint::PlatformError> {
     let controller = Rc::new(Controller::new()?);
     controller.wire();
+    controller.watch_folder_drops();
     controller.start();
     controller.ui.show()?;
     slint::run_event_loop()
@@ -42,6 +45,12 @@ struct State {
     /// 忽略 `.gitignore` 等 ignore 规则（rgx 的 `--no-ignore`）
     ignore_rules: bool,
     last_rebuild: Instant,
+    /// 拖进「添加文件夹」按钮、还没并进 folders 的目录
+    dropped_folders: Vec<PathBuf>,
+    /// 拖进按钮但不是目录的路径数，只用来给一句提示
+    dropped_non_dirs: usize,
+    /// 正拖着一个项目经过窗口（HoveredFile 到 DroppedFile / HoveredFileCancelled 之间）
+    dragging_files: bool,
 }
 
 impl Default for State {
@@ -59,6 +68,9 @@ impl Default for State {
             regex: false,
             ignore_rules: false,
             last_rebuild: Instant::now(),
+            dropped_folders: Vec::new(),
+            dropped_non_dirs: 0,
+            dragging_files: false,
         }
     }
 }
@@ -276,11 +288,110 @@ impl Controller {
         }
     }
 
+    // ---------- 拖放添加文件夹 ----------
+
+    /// 资源管理器的拖放：winit 只报「有东西悬停/放下了」，不报落点，落点自己算。
+    /// 只有落在「添加文件夹」按钮上才算数。
+    fn watch_folder_drops(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.ui
+            .window()
+            .on_winit_window_event(move |window, event| {
+                if let Some(this) = weak.upgrade() {
+                    this.folder_drop_event(window, event);
+                }
+                EventResult::Propagate
+            });
+    }
+
+    fn folder_drop_event(&self, window: &slint::Window, event: &WindowEvent) {
+        match event {
+            WindowEvent::HoveredFile(_) => self.state.borrow_mut().dragging_files = true,
+            WindowEvent::HoveredFileCancelled => self.end_drag(),
+            WindowEvent::DroppedFile(path) => {
+                self.end_drag();
+                if !self.cursor_on_add_folder(window) {
+                    return;
+                }
+                // 一次放下多个文件夹时这里会连着来好几条，先入队，tick 里统一处理。
+                let mut state = self.state.borrow_mut();
+                if path.is_dir() {
+                    state.dropped_folders.push(path.clone());
+                } else {
+                    state.dropped_non_dirs += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// 拖曳结束：熄灭按钮上的悬停高亮。
+    fn end_drag(&self) {
+        self.state.borrow_mut().dragging_files = false;
+        let g = self.g();
+        if g.get_folder_drop_active() {
+            g.set_folder_drop_active(false);
+        }
+    }
+
+    /// 光标在不在「添加文件夹」按钮上。系统给的是屏幕物理像素，减掉客户区原点、
+    /// 除以缩放比换成窗口逻辑像素，再交给 Slint 判——按钮在 ScrollView 里滚动时也不漂。
+    fn cursor_on_add_folder(&self, window: &slint::Window) -> bool {
+        let Some(origin) = window
+            .with_winit_window(|winit_window| winit_window.inner_position().ok())
+            .flatten()
+        else {
+            return false;
+        };
+        let Some((x, y)) = dnd::cursor_screen_position() else {
+            return false;
+        };
+        let scale = window.scale_factor();
+        self.ui
+            .invoke_hit_add_folder((x - origin.x) as f32 / scale, (y - origin.y) as f32 / scale)
+    }
+
+    /// 拖曳期间收不到 CursorMoved，靠定时器问系统要光标，悬停在按钮上就点亮它。
+    fn refresh_drop_hover(&self) {
+        let dragging = self.state.borrow().dragging_files;
+        let active = dragging && self.cursor_on_add_folder(self.ui.window());
+        let g = self.g();
+        if g.get_folder_drop_active() != active {
+            g.set_folder_drop_active(active);
+        }
+    }
+
+    /// 放下的目录并进配置：去重、落成界面写法、存盘。
+    fn apply_dropped_folders(&self) {
+        let (dropped, non_dirs) = {
+            let mut state = self.state.borrow_mut();
+            (
+                std::mem::take(&mut state.dropped_folders),
+                std::mem::take(&mut state.dropped_non_dirs),
+            )
+        };
+        if dropped.is_empty() && non_dirs == 0 {
+            return;
+        }
+        let added = {
+            let mut state = self.state.borrow_mut();
+            dnd::merge_folders(&mut state.folders, &dropped)
+        };
+        if added > 0 {
+            self.push_folders();
+            self.persist();
+        } else if non_dirs > 0 {
+            self.set_query_error("只有文件夹能拖到这里添加".into());
+        }
+    }
+
     // ---------- 定时器 ----------
 
     fn tick(&self) {
         self.pump();
         self.rebuild_if_due();
+        self.refresh_drop_hover();
+        self.apply_dropped_folders();
     }
 
     fn pump(&self) {
@@ -621,7 +732,7 @@ impl Controller {
         let Some(path) = shell::pick_folder("选择要搜索的文件夹") else {
             return;
         };
-        let text = path.to_string_lossy().replace('\\', "/");
+        let text = shell::ui_path(&path);
         let mut state = self.state.borrow_mut();
         if state.folders.iter().any(|existing| existing == &text) {
             return;
