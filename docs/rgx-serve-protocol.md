@@ -343,8 +343,9 @@ status：0 命中 / 1 无命中 / 2 错误；`--files` 例外，恒为 1 —— 
 ```text
 ["needle", "E:/rgx-probe/corpus"]
 ["zzz-no-match", "E:/rgx-probe/corpus"]
-                                    ← 第 3 行：空行
-                                    ← 第 4 行：三个空格
+
+
+   
 this is not json
 ["needle"]
 ["--json", "needle", "E:/rgx-probe/corpus"]
@@ -355,6 +356,8 @@ this is not json
 ["--nope", "x", "E:/rgx-probe/corpus"]
 ["--files", "E:/rgx-probe/corpus"]
 ```
+
+第 3 行是空行，第 4 行是三个空格——两条空白请求。
 
 ### A.2 stdout.bin 全文
 
@@ -472,4 +475,13 @@ offset  hex                                        ascii
 
 其余推断（`tag` 的 16 位小写十六进制、空行跳过、`-0` 无行结构、EOF 退出 0、stderr 与协议无关）与实测一致。
 
-**可复现**：`rgx --serve < queries.txt > stdout.bin` 即可重跑，全部路径均为中性测试目录。
+**可复现**：语料和请求都小到能手打——
+
+```sh
+mkdir -p E:/rgx-probe/corpus
+printf 'alpha\nhello needle world\ngamma\n' > E:/rgx-probe/corpus/a.txt
+printf 'no hits here\nsecond line\n'          > E:/rgx-probe/corpus/b.txt
+printf '# title\nneedle again\n'              > E:/rgx-probe/corpus/c.md
+# queries.txt 见 A.1（UTF-8，LF 换行）
+rgx --serve < queries.txt > stdout.bin
+```
