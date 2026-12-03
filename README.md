@@ -10,6 +10,23 @@ rgx 的原生 Windows 桌面搜索界面 · A native Windows desktop GUI for rgx
 
 Pyrenean Lily 给它套一层原生 Windows 界面：引擎以子进程 `rgx --serve` 接入，stdio 上走 JSON 帧；界面用 Rust + Slint 1.19 构建，支持无 GPU 的软件渲染。当前版本 `0.1.0`。
 
+## 和 rgx、rgy 的关系
+
+同一个作者下还有一个 [rgy](https://github.com/danalec/rgy)，很容易混在一起。三者是这样分工的：
+
+- **rgx** —— 底下的引擎。`rg` 兼容的命令行，外加能把 PDF、Office、压缩包读进来的适配器层。本项目对它的依赖只有一份 `rgx.exe`：拉起来当 `rgx --serve` 子进程，stdin 发查询、stdout 收 JSON 帧，界面自己不开文件。
+- **rgy** —— 「先找文件，再看里面」的整套应用：`searchctl`（CLI）、`searchd`（守护进程）和 `rgxy`（Alt+Space 唤起的小窗），把 rgx 的正则引擎 `rgx_core::regex::ByteRegex` 搬进去，名字走索引、按索引缩小内容查询范围。它的 `grep:` / `regex:` 目前只在文件自身的字节上确认，适配器层还没接进它的搜索路径——所以 PDF / Office / 压缩包内部的内容，它搜不到。
+- **Pyrenean Lily** —— 只做事后者的界面：给 rgx 一个常驻的多文件夹搜索窗口，格式覆盖面完全取决于 `rgx.exe` 能读什么。它不装 rgy，也不用 rgy 的索引或守护进程；每次查询都让 rgx 重新扫盘。
+
+| | rgy（`rgxy` 启动器） | Pyrenean Lily |
+|---|---|---|
+| 形态 | 快捷唤起的小窗，一问一答找文件 | 常驻窗口：多文件夹、类型场景、按文件分组的结果 |
+| 名字怎么来 | 一次建好的索引，`--max-age` 决定多久重建 | 不建索引，每次都让 rgx 扫当前的盘 |
+| 能不能读进 PDF / Office / 压缩包 | 还不能（适配器未进 rgy 的搜索路径） | 能，交给 `rgx --json` |
+| 要装什么 | 自己带引擎和守护进程 | 一份 `rgx.exe` |
+
+本项目是独立仓库，代码不在 rgx 和 rgy 里，也不属于它们的发布内容。
+
 ## 核心特性
 
 - **一次搜索覆盖所有格式。** 候选文件一次性交给 `rgx --json` 查询，普通文本与 PDF、Office（doc / docx / xls / xlsx / ppt / pptx）、压缩包等 rgx 能读进的格式一同处理。容器内部的命中显示为 `外层文件!内层路径`，双击打开的是外层文件，行上带「容器 · 扩展名」标签。
