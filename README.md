@@ -2,6 +2,8 @@
 
 rgx 的原生 Windows 桌面搜索界面 · A native Windows desktop GUI for rgx
 
+![screenshot](docs/screenshot.png)
+
 ## 项目简介
 
 [rgx](https://github.com/danalec/rgx) 是 ripgrep 兼容的搜索工具，区别是它能读进文件内部 —— PDF、Office 文档、压缩包等容器都在扫描范围内，输出仍是 `path:line:text`。
